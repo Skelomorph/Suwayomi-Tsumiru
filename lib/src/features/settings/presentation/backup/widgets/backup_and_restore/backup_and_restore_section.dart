@@ -176,6 +176,7 @@ class BackupAndRestoreSection extends HookConsumerWidget {
               id: 'restoreBackup',
               child: ListTile(
                 title: Text(context.l10n.restoreBackupTitle),
+                subtitle: Text(context.l10n.modServerImportNote),
                 trailing: restoreId.value != null
                     ? RestoreStatusProgress(
                         restoreRequestId: restoreId.value!,

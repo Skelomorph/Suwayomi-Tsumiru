@@ -7,7 +7,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 ### New Features
 - **Retry All** buttons: series page chapter list, On Device series chapter screen, and On Device main screen (all failed chapters across kept series).
 - **Force clear download locks** in Settings → Advanced, with confirmation dialog explaining that it stops the background worker, clears stuck lock files, and restarts scheduling without deleting anything.
-- **Local Backup & Restore** settings section (manual export/import; per-device named profiles). *(in progress)*
+- **Local Backup & Restore** settings section: device name profile, export/import device-named `*.tsumiru.zip` backups (settings, keep rules/offline database), and **Upload backup to WebDAV** (pCloud/Nextcloud/ownCloud). Restore note explains that server backup restore (Mihon/Tachibk) imports into the connected Suwayomi server, not just the app.
 
 ### Bug Fixes
 - Chapters waiting on the server download queue are no longer marked **Failed** after repeated server-fetch attempts; they stay Queued/resumable.
