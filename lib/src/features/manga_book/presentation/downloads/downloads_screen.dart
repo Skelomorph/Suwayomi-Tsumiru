@@ -24,6 +24,7 @@ import '../../../account/data/account_providers.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_server/data/local_server_controller.dart';
 import '../../../offline/data/offline_download_providers.dart';
+import '../../../offline/data/offline_series_entry.dart';
 import '../../../offline/data/offline_settings_providers.dart';
 import '../../../offline/presentation/offline_files_view.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
@@ -155,7 +156,13 @@ class DownloadsScreen extends HookConsumerWidget {
             onPressed: onPressed,
             icon: Icon(icon),
           );
-    final showRetry = !onDeviceTab && visibleErrored.isNotEmpty;
+    final offlineFailedCount = onDeviceTab
+        ? (ref.watch(offlineSeriesProvider).value ?? const <OfflineSeriesEntry>[])
+              .fold<int>(0, (sum, s) => sum + s.failed)
+        : 0;
+    final showRetry =
+        (!onDeviceTab && visibleErrored.isNotEmpty) ||
+        (onDeviceTab && offlineFailedCount > 0);
     final showClear = !onDeviceTab && visibleIds.isNotBlank;
     final showToggle = desktop && !onDeviceTab && visibleIds.isNotEmpty;
     final toggleLabel = downloaderRunState == DownloaderState.STARTED
@@ -182,6 +189,12 @@ class DownloadsScreen extends HookConsumerWidget {
           compact: compact,
           onPressed: () async {
             final toast = ref.read(toastProvider);
+            if (onDeviceTab) {
+              final retryLabel = context.l10n.retryAll;
+              final n = await retryAllFailedChapters(ref);
+              toast?.show('$retryLabel: $n');
+              return;
+            }
             final repo = ref.read(downloadsRepositoryProvider);
             final result = await AsyncValue.guard(() async {
               for (final id in visibleErrored) {

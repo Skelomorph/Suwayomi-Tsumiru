@@ -22,6 +22,7 @@ import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/upcoming/controller/upcoming_controller.dart';
+import '../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../offline/data/offline_cover_warmer.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
@@ -157,6 +158,45 @@ class AdvancedScreen extends ConsumerWidget {
                     ),
                     const CopyCrashLogTile(),
                     if (!kIsWeb) const VerboseLoggingTile(),
+                    if (!kIsWeb)
+                      ListTile(
+                        title: Text(context.l10n.forceClearLocksTitle),
+                        subtitle: Text(context.l10n.forceClearLocksSubtitle),
+                        onTap: () async {
+                          final toast = ref.read(toastProvider);
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: Text(context.l10n.forceClearLocksTitle),
+                              content: Text(context.l10n.forceClearLocksBody),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, false),
+                                  child: Text(
+                                    MaterialLocalizations.of(
+                                      dialogContext,
+                                    ).cancelButtonLabel,
+                                  ),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, true),
+                                  child: Text(
+                                    context.l10n.forceClearLocksConfirm,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !context.mounted) return;
+                          await ref
+                              .read(backgroundDownloadControllerProvider)
+                              .forceClearDownloadLocks();
+                          if (!context.mounted) return;
+                          toast?.show(context.l10n.forceClearLocksDone);
+                        },
+                      ),
                   ],
                 ),
               ],

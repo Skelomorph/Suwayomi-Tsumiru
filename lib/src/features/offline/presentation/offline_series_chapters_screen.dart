@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/server_image.dart';
@@ -139,7 +140,24 @@ class OfflineSeriesChaptersBody extends ConsumerWidget {
               ],
 
               if (failed.isNotEmpty) ...[
-                _SectionHeader(context.l10n.offlineChaptersErrorSection),
+                _SectionHeader(
+                  context.l10n.offlineChaptersErrorSection,
+                  trailing: TextButton.icon(
+                    icon: const Icon(FluentIcons.replay_24_regular, size: 18),
+                    label: Text(context.l10n.retryAll),
+                    onPressed: () async {
+                      final n = await retryAllFailedChapters(
+                        ref,
+                        mangaId: mangaId,
+                      );
+                      if (context.mounted) {
+                        ref
+                            .read(toastProvider)
+                            ?.show('${context.l10n.retryAll}: $n');
+                      }
+                    },
+                  ),
+                ),
                 for (final ch in failed) _FailedChapterTile(chapter: ch),
               ],
             ],
@@ -149,21 +167,29 @@ class OfflineSeriesChaptersBody extends ConsumerWidget {
 
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
+  const _SectionHeader(this.title, {this.trailing});
 
   final String title;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Text(
-        title,
-        style: context.textTheme.labelMedium?.copyWith(
-          color: context.theme.colorScheme.primary,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.5,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: context.textTheme.labelMedium?.copyWith(
+                color: context.theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }

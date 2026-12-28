@@ -178,10 +178,7 @@ Future<QueuedRunResult> runQueuedDownloads({
             : 0,
       );
       if (row != null && !row.serverIsDownloaded) {
-        if (serverSpent >= 5) {
-          await terminal(chapter, 'error');
-          continue;
-        }
+        // LOCAL MOD: keep queued while the server finishes/fails its own download.
         if (!await enqueueServer(chapter.chapterId)) {
           return (ledger: current, completed: completed, interrupted: true);
         }
@@ -197,10 +194,7 @@ Future<QueuedRunResult> runQueuedDownloads({
         }
         continue;
       }
-      if (deviceSpent >= 5) {
-        await terminal(chapter, 'error');
-        continue;
-      }
+      // LOCAL MOD: never turn a transient device download failure into a terminal error.
       final attempt = row == null
           ? (bytes: 0, transient: false)
           : await download(row, chapter);
@@ -223,9 +217,8 @@ Future<QueuedRunResult> runQueuedDownloads({
         completed++;
       } else if (attempt.transient) {
         return (ledger: current, completed: completed, interrupted: true);
-      } else if (deviceSpent + 1 >= 5) {
-        await terminal(chapter, 'error');
       }
+      // LOCAL MOD: chapter stays queued when retries are exhausted.
     } on AccountPermissionDenied {
       if (!await shouldStop(chapter)) {
         await terminal(chapter, 'permissionDenied');

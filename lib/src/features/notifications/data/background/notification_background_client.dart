@@ -489,7 +489,7 @@ mutation NotifEnqueue($ids: [Int!]!) {
     try {
       final res = await _http.get(
         Uri.parse(
-          'https://api.github.com/repos/Suwayomi/Suwayomi-Tsumiru/releases/latest',
+          'https://api.github.com/repos/Skelomorph/Suwayomi-Tsumiru/releases/latest',
         ),
         headers: const {'Accept': 'application/vnd.github+json'},
       );

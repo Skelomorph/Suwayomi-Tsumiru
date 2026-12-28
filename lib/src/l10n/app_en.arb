@@ -4959,5 +4959,10 @@
       }
     }
   },
-  "localServerChannelDowngradeBody": "Switching from Preview back to Stable may fail if Preview upgraded the database schema. Tsumiru backs up database.mv.db automatically before switching, and you can switch back to Preview if needed."
+  "localServerChannelDowngradeBody": "Switching from Preview back to Stable may fail if Preview upgraded the database schema. Tsumiru backs up database.mv.db automatically before switching, and you can switch back to Preview if needed.",
+  "forceClearLocksTitle": "Force clear download locks",
+  "forceClearLocksSubtitle": "Use if keep-rule changes or deletes say downloads did not stop",
+  "forceClearLocksBody": "This will stop the background download worker, clear the stuck download lock files, and restart background scheduling. Any in-progress chapter stays queued and resumes later. Nothing is deleted.",
+  "forceClearLocksConfirm": "Clear locks",
+  "forceClearLocksDone": "Download locks cleared"
 }

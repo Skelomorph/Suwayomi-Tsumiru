@@ -5,20 +5,21 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 enum AppUrls {
-  githubUrl(url: "https://github.com/Suwayomi/Suwayomi-Tsumiru"),
+  githubUrl(url: "https://github.com/Skelomorph/Suwayomi-Tsumiru"),
   latestReleaseUrl(
-    url: "https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest",
+    url: "https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest",
   ),
   downloadPage(url: "https://tsumiru.app/download/"),
   flathub(url: "https://flathub.org/apps/app.tsumiru.Tsumiru"),
   iosInstallGuide(url: "https://tsumiru.app/docs/guides/install-ios"),
   privacyPolicy(url: "https://tsumiru.app/privacy/"),
   tachideskHelp(url: "https://tsumiru.app/docs/guides/getting-started"),
-  whatsNew(url: "https://github.com/Suwayomi/Suwayomi-Tsumiru/releases"),
+  whatsNew(url: "https://github.com/Skelomorph/Suwayomi-Tsumiru/releases"),
   latestReleaseApiUrl(
     url:
-        "https://api.github.com/repos/Suwayomi/Suwayomi-Tsumiru/releases/latest",
+        "https://api.github.com/repos/Skelomorph/Suwayomi-Tsumiru/releases/latest",
   ),
+  serverModUrl(url: "https://github.com/Skelomorph/Suwayomi-Server"),
   weblateTranslate(url: "https://hosted.weblate.org/engage/suwayomi/"),
   flareSolverr(
     url:

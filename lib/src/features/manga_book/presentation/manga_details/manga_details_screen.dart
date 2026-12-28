@@ -30,6 +30,8 @@ import '../../../library/presentation/category/controller/edit_category_controll
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
+import '../../../offline/data/offline_database.dart';
+import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
 import '../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
@@ -320,6 +322,24 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 tooltip: context.l10n.editCategory,
                 icon: const Icon(FluentIcons.tag_24_regular),
                 onPressed: openEditCategories,
+              ),
+            if ((ref.watch(offlineChaptersForMangaProvider(mangaId)).value ??
+                    const <OfflineChapter>[])
+                .any((c) => c.deviceState == OfflineDeviceState.error))
+              IconButton(
+                tooltip: context.l10n.retryAll,
+                icon: const Icon(FluentIcons.replay_24_regular),
+                onPressed: () async {
+                  final n = await retryAllFailedChapters(
+                    ref,
+                    mangaId: mangaId,
+                  );
+                  if (context.mounted) {
+                    ref
+                        .read(toastProvider)
+                        ?.show('${context.l10n.retryAll}: $n');
+                  }
+                },
               ),
             if (twoColumn && data?.realUrl != null)
               IconButton(

@@ -761,6 +761,35 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<T> withOwnership<T>(Future<T> Function() action) =>
       _withOwnership(action);
 
+  /// LOCAL MOD: Force-clear a stuck `.bg_lock` and restart background scheduling.
+  /// Safe to call from Settings → Advanced; in-flight partial chapters stay resumable.
+  Future<void> forceClearDownloadLocks() async {
+    try {
+      _pauseWorker();
+    } catch (_) {}
+    String? root;
+    try {
+      root = await _storageRoot();
+    } catch (_) {}
+    if (root != null) {
+      for (final name in const [
+        '.bg_lock',
+        '.bg_lock.sqlite',
+        '.bg_lock.sqlite-wal',
+        '.bg_lock.sqlite-shm',
+        '.bg_lock.yield',
+      ]) {
+        final f = File('$root/$name');
+        try {
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    }
+    _controlCount = 0;
+    _yieldedService = false;
+    if (!_isPaused()) _scheduleHandoff(force: true);
+  }
+
   Future<T> _withOwnership<T>(
     Future<T> Function() action, {
     bool identityChange = false,

@@ -277,11 +277,9 @@ class OfflineReconciler {
       if (!c.serverIsDownloaded) {
         if (onServerDownload != null &&
             c.deviceState != OfflineDeviceState.downloaded) {
-          if (c.serverFetchAttempts >= _maxServerFetchAttempts) {
-            giveUp.add(c);
-          } else {
-            toServerDownload.add(id);
-          }
+          // LOCAL MOD: waiting on the server must never become a terminal chapter error.
+          // Keep asking the server to fetch while the chapter stays queued/resumable.
+          toServerDownload.add(id);
         }
         continue;
       }

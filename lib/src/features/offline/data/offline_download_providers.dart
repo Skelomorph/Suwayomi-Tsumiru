@@ -328,6 +328,29 @@ Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) {
   });
 }
 
+/// LOCAL MOD: Retry every Failed on-device chapter matching [mangaId] (or all series).
+/// Revives terminal error rows and queues them again; returns how many were queued.
+Future<int> retryAllFailedChapters(WidgetRef ref, {int? mangaId}) async {
+  final db = ref.read(offlineDatabaseProvider);
+  final rows = await db.select(db.offlineChapters).get();
+  final ids = rows
+      .where(
+        (r) =>
+            r.deviceState == OfflineDeviceState.error &&
+            (mangaId == null || r.mangaId == mangaId),
+      )
+      .map((r) => r.id)
+      .toList();
+  var retried = 0;
+  for (final id in ids) {
+    try {
+      await saveChapterToDevice(ref, id);
+      retried++;
+    } catch (_) {}
+  }
+  return retried;
+}
+
 /// Persists locally before pushing; failed pushes remain dirty for the next sync.
 Future<AsyncValue<void>> recordReadingProgress(
   WidgetRef ref, {

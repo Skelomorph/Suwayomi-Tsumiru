@@ -39,6 +39,7 @@ class BackgroundDownloadController {
   }
 
   Future<T> withOwnership<T>(Future<T> Function() action) => action();
+  Future<void> forceClearDownloadLocks() async {}
   Future<void> pause() async {}
   Future<void> resume() async {}
 

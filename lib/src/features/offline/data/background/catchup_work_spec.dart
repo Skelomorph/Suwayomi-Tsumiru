@@ -186,7 +186,9 @@ class CatchupWorkSpec {
 }
 
 // Retry budget per chapter and per hop.
-const catchupMaxChapterAttempts = 5;
+// LOCAL MOD: effectively unlimited retry budget so chapters stay queued instead of Failed
+// while the server queue/source is temporarily unavailable.
+const catchupMaxChapterAttempts = 1000000;
 
 class CatchupLedger {
   const CatchupLedger({
