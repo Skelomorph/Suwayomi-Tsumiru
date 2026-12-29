@@ -22,10 +22,6 @@
 
 > *Tsumiru* (積みる) takes the 積, "pile up", from *tsundoku* (積ん読), the Japanese habit of buying books faster than you can read them. It swaps the "read" for *miru*, "to look".
 
-## About
-
-Tsumiru is a client for [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server), so [you'll need a server running first](https://github.com/Suwayomi/Suwayomi-Server#downloading-and-running-the-app). Your library and reading progress are stored on the server, and Tsumiru reads them on Android, iOS, Linux, Windows, macOS or the web. Guides and the FAQ are at [tsumiru.app](https://tsumiru.app).
-
 ## Tsumiru Mod (unofficial fork)
 
 This repository is an **unofficial community mod** of [Tsumiru](https://github.com/Suwayomi/Suwayomi-Tsumiru). It is not affiliated with or endorsed by the upstream Tsumiru, Suwayomi, or Mihon projects. All original code and features come from those projects — please support and star the upstream source:
@@ -35,7 +31,7 @@ This repository is an **unofficial community mod** of [Tsumiru](https://github.c
 - **Paired server mod fork:** https://github.com/Skelomorph/Suwayomi-Server
 - **Original inspiration (Tachidesk-Sorayomi / Mihon):** https://github.com/Suwayomi/Tachidesk-Sorayomi and https://github.com/mihonapp/mihon
 
-Inherited Tsumiru features include offline chapter downloads and reading, the webtoon reader with pinch-to-zoom, guided server setup, incognito mode, 13 themes + custom accent/AMOLED, server login (`simple_login`/`ui_login`) with secure credential storage, library sorting/filtering and bulk downloads, plus Mihon/Tachibk-compatible server backups. See the upstream README for the full feature list.
+Inherited Tsumiru features include offline chapter downloads and reading, the webtoon reader with pinch-to-zoom, guided server setup, incognito mode, 13 themes + custom accent/AMOLED, server login (`simple_login`/`ui_login`) with secure credential storage, library sorting/filtering and bulk downloads, plus Mihon/Tachibk-compatible server backups. See the [Upstream Tsumiru documentation](#upstream-tsumiru-documentation) below for the full feature list.
 
 ### Features added by this mod
 
@@ -103,6 +99,16 @@ FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.suwayomi.tachideskSorayomi.mod \
 # package again -> tsumiru-mod-unsigned-sidebyside.ipa
 ```
 The generated router/l10n files are gitignored, so `build_runner` must run once after cloning (or after changing routes/providers). The mod targets Flutter 3.50.4 and Android minSdk 24 / iOS 15.0. Android signing is configured via `android/key.properties` (see `CONTRIBUTING.md`); use the CI workflow for production-signed release APKs. iOS builds require Xcode with the iOS platform installed; the AppCompat theme and `USE_BIOMETRIC` permission support BiometricPrompt. Full release steps are in [RELEASING.md](RELEASING.md) and changes are listed in [CHANGELOG-mod.md](CHANGELOG-mod.md).
+
+---
+
+## Upstream Tsumiru documentation
+
+> The sections below are inherited from the upstream **stock Tsumiru** project for reference. For **Tsumiru Mod**, use the features, install and build sections above and the fork [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest).
+
+## About
+
+Tsumiru is a client for [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server), so [you'll need a server running first](https://github.com/Suwayomi/Suwayomi-Server#downloading-and-running-the-app). Your library and reading progress are stored on the server, and Tsumiru reads them on Android, iOS, Linux, Windows, macOS or the web. Guides and the FAQ are at [tsumiru.app](https://tsumiru.app).
 
 ## Screenshots
 
