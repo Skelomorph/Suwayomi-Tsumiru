@@ -113,8 +113,16 @@ Do not push a release tag or publish assets until this gate passes for the exact
    - `idevicescreenshot` only works if the matching Developer Disk Image is mounted (iOS 16 needs a legacy DDI); otherwise use MTP.
 5. Inspect the screenshots for missing entries, clipped/overflowing text, or wrong app version; fix, bump the version/build number, rebuild, and re-run this gate before publishing.
 
+### Backward compatibility checks (mandatory for every change/release)
+- [ ] Version/build number strictly increased (`versionCode`/`CFBundleVersion`); package IDs (`io.github.aaronbamblett.tsumiru`, `.mod`) and bundle IDs (`com.suwayomi.tachideskSorayomi`, `.mod`) unchanged for their respective variants; side-by-side IDs never reused for same-ID.
+- [ ] **In-place upgrade preserves data:** install the new APK with `adb install -r` over the previous production-signed release (same signing key) and confirm app data/settings/server config remain; update iPad IPAs over the previous SideStore/iLoader install without uninstalling and confirm library/server settings remain.
+- [ ] **New client + old server:** verify the new build still works against stock Suwayomi and the previous Server Mod release; optional `/api/v1/mod` calls fail quietly and UI stays usable.
+- [ ] **Old client + new server (for server changes):** previous client releases continue working; new server JSON fields default safely when absent.
+- [ ] Persisted formats remain readable: SharedPreferences keys/types, local backup `.tsumiru.zip` manifest format/version, SQLite catalogue/schema migrations, and on-device payload formats must not break existing data without a migration/fallback.
+- [ ] If a breaking change is truly unavoidable: bump the version appropriately, add migration or fallback handling, and document the impact in `CHANGELOG-mod.md` and upgrade notes.
+
 ### Release test record
-Fill in before tagging: `version/tag`, `commit`, `analyze`, `flutter test`, `emulator screenshots`, `iPad screenshots`, `APK/IPA SHA256`, `tester/date`.
+Fill in before tagging: `version/tag`, `commit`, `analyze`, `flutter test`, `emulator screenshots`, `iPad screenshots`, `backward-compatibility upgrade check`, `APK/IPA SHA256`, `tester/date`.
 
 ## 4. Publish to GitHub
 
