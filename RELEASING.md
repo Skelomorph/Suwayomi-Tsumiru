@@ -162,3 +162,14 @@ Fill in before tagging: `version/tag`, `commit`, `analyze`, `flutter test`, `emu
 - Update Y copies (`README.md`, `CHANGELOG-mod.md`, artifacts) and verify hashes.
 - Communicate changes and installation notes (same-ID vs side-by-side, unsigned IPAs require
   SideStore/AltStore).
+
+## Definition of Done (mandatory)
+- Build a requirement-to-evidence checklist for every backlog acceptance bullet; mark an item
+  **partial** and open a follow-up item for any unchecked bullet instead of calling it complete.
+- Every user-facing feature must be reachable from the normal UI navigation/menu (not only an API
+  or hidden URL) and verified with an actual screenshot showing the navigation path.
+- Implement Android/iOS/other platform parity or document the limitation explicitly in release notes.
+- Verify backward compatibility (old client + new server, new client + old/stock server) and record
+  results in the release test record.
+- Do not claim completion from unit/parser tests alone; require real UI visual verification and live
+  deployment/health checks where applicable.
