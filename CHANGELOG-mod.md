@@ -2,7 +2,7 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
-## 1.8.0-mod.2
+## 1.8.0-mod.2 — 2026-12-28
 
 ### New Features
 - **Security & privacy**: Settings → Security & privacy
@@ -56,7 +56,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 - **iOS side-by-side** (`tsumiru-mod-unsigned-sidebyside.ipa`) installs alongside stock Tsumiru through SideStore/AltStore. **iOS same-ID** (`tsumiru-mod-unsigned-sameid.ipa`) cannot coexist with the App Store app; uninstall stock first (unsigned IPAs require re-signing by SideStore/AltStore).
 - No personal data is stored in this repository or its build artifacts.
 
-## 1.8.0-mod.1
+## 1.8.0-mod.1 — 2026-12-28
 
 ### New Features
 - **Retry All** buttons: series page chapter list, On Device series chapter screen, and On Device main screen (all failed chapters across kept series).

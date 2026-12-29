@@ -1,6 +1,10 @@
 # Tsumiru Mod Release Workflow
 
-Follow this checklist for every Tsumiru Mod release.
+Last updated: 2026-12-28 (for fork release `v1.8.0-mod.2`).
+
+Follow this checklist for every Tsumiru Mod release. Update the README **Fork tracking** table
+(fork release, upstream baseline, docs updated date) and the `CHANGELOG-mod.md` heading date on
+every release.
 
 ## 1. Prepare the release
 

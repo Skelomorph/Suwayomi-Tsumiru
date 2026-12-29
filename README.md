@@ -22,7 +22,10 @@
 
 > *Tsumiru* (積みる) takes the 積, "pile up", from *tsundoku* (積ん読), the Japanese habit of buying books faster than you can read them. It swaps the "read" for *miru*, "to look".
 
-## Tsumiru Mod (unofficial fork)
+> [!IMPORTANT]
+> This is the **Tsumiru Mod fork**. Mod features, install steps and build instructions are in **[Fork notes: Tsumiru Mod](#fork-notes-tsumiru-mod-unofficial-fork)** below. The original stock app documentation is kept below for reference under **[Upstream notes: Tsumiru](#upstream-notes-tsumiru-original-project)**.
+
+## Fork notes: Tsumiru Mod (unofficial fork)
 
 This repository is an **unofficial community mod** of [Tsumiru](https://github.com/Suwayomi/Suwayomi-Tsumiru). It is not affiliated with or endorsed by the upstream Tsumiru, Suwayomi, or Mihon projects. All original code and features come from those projects — please support and star the upstream source:
 
@@ -31,7 +34,14 @@ This repository is an **unofficial community mod** of [Tsumiru](https://github.c
 - **Paired server mod fork:** https://github.com/Skelomorph/Suwayomi-Server
 - **Original inspiration (Tachidesk-Sorayomi / Mihon):** https://github.com/Suwayomi/Tachidesk-Sorayomi and https://github.com/mihonapp/mihon
 
-Inherited Tsumiru features include offline chapter downloads and reading, the webtoon reader with pinch-to-zoom, guided server setup, incognito mode, 13 themes + custom accent/AMOLED, server login (`simple_login`/`ui_login`) with secure credential storage, library sorting/filtering and bulk downloads, plus Mihon/Tachibk-compatible server backups. See the [Upstream Tsumiru documentation](#upstream-tsumiru-documentation) below for the full feature list.
+Inherited Tsumiru features include offline chapter downloads and reading, the webtoon reader with pinch-to-zoom, guided server setup, incognito mode, 13 themes + custom accent/AMOLED, server login (`simple_login`/`ui_login`) with secure credential storage, library sorting/filtering and bulk downloads, plus Mihon/Tachibk-compatible server backups. See the [Upstream notes: Tsumiru](#upstream-notes-tsumiru-original-project) below for the full upstream feature list.
+
+| Tracking | Value |
+| --- | --- |
+| Fork release | `v1.8.0-mod.2` (app version `1.8.0-mod.2+6002`) |
+| Upstream baseline | `Suwayomi/Suwayomi-Tsumiru` `main` @ `df7f9ca5` (2026-12-27) |
+| Fork docs updated | 2026-12-28 |
+| Changelog | [CHANGELOG-mod.md](CHANGELOG-mod.md) |
 
 ### Features added by this mod
 
@@ -102,9 +112,12 @@ The generated router/l10n files are gitignored, so `build_runner` must run once 
 
 ---
 
-## Upstream Tsumiru documentation
+## Upstream notes: Tsumiru (original project)
 
-> The sections below are inherited from the upstream **stock Tsumiru** project for reference. For **Tsumiru Mod**, use the features, install and build sections above and the fork [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest).
+> [!NOTE]
+> Everything below this heading is the **original upstream stock Tsumiru documentation**, inherited from [Suwayomi/Suwayomi-Tsumiru](https://github.com/Suwayomi/Suwayomi-Tsumiru). It is kept for reference and describes the stock app, not the mod. For Tsumiru Mod use the Fork notes above and the fork [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest).
+>
+> Snapshot baseline: upstream `main` @ `df7f9ca5` (2026-12-27).
 
 ## About
 
