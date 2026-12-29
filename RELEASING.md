@@ -12,6 +12,7 @@ Follow this checklist for every Tsumiru Mod release.
    - display name: `Tsumiru Mod`
 4. Run formatting, generated code and analysis:
    ```bash
+   dart format lib test
    flutter pub get
    flutter gen-l10n
    dart run build_runner build --delete-conflicting-outputs
@@ -78,8 +79,10 @@ Verify both `Info.plist` values: `CFBundleIdentifier`, `CFBundleDisplayName` (`T
    git tag v1.8.0-mod.N
    git push origin v1.8.0-mod.N
    ```
-4. The tag run builds production-signed APKs and both unsigned IPAs and creates a GitHub release
-   using `CHANGELOG-mod.md` as notes. Verify the release has:
+4. The tag run builds production-signed APKs and both unsigned IPAs and creates/updates a GitHub
+   release using `CHANGELOG-mod.md` as notes. If the macOS job is unavailable or queued and gets
+   cancelled, the release job still publishes the production-signed Android APKs after the timeout;
+   attach the local IPAs manually in that case. Verify the release has:
    - `tsumiru-mod-sameid.apk`
    - `tsumiru-mod-sidebyside.apk`
    - `tsumiru-mod-unsigned-sameid.ipa`

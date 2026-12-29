@@ -10,11 +10,11 @@
 
 <div align="center">
 
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Web-lightgrey)](https://github.com/Suwayomi/Suwayomi-Tsumiru/releases)
+[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Web-lightgrey)](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases)
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/Suwayomi/Suwayomi-Tsumiru?label=download)](https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Suwayomi/Suwayomi-Tsumiru/total?label=downloads)](https://github.com/Suwayomi/Suwayomi-Tsumiru/releases)
-[![Translation status](https://hosted.weblate.org/widget/suwayomi/suwayomi-tsumiru/svg-badge.svg)](https://hosted.weblate.org/engage/suwayomi/)
+[![Latest release](https://img.shields.io/github/v/release/Skelomorph/Suwayomi-Tsumiru?label=release)](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Skelomorph/Suwayomi-Tsumiru/total?label=downloads)](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases)
+[![Upstream translation status](https://hosted.weblate.org/widget/suwayomi/suwayomi-tsumiru/svg-badge.svg)](https://hosted.weblate.org/engage/suwayomi/)
 
 </div>
 
@@ -58,18 +58,24 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 
 **Android**
 1. Download one of the APKs from the fork's [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest):
-   - `tsumiru-mod-sidebyside.apk` (`io.github.aaronbamblett.tsumiru.mod`) installs alongside the stock app.
-   - `tsumiru-mod-sameid.apk` replaces the stock app ID. Back up first (Settings → Backup → device backup), uninstall the stock app, install this APK, then restore.
+   - `tsumiru-mod-sidebyside.apk` (`io.github.aaronbamblett.tsumiru.mod`) — recommended; installs alongside the stock Tsumiru app without replacing it.
+   - `tsumiru-mod-sameid.apk` (`io.github.aaronbamblett.tsumiru`) — uses the stock package ID. Official release APKs are production-signed by CI, but still back up first (Settings → Backup → device backup), uninstall the stock app if Android rejects the update due to a signing-key mismatch, install this APK, then restore.
 2. Allow install from your browser/file manager if Android asks.
 
 **iOS**
 1. Download one of the unsigned IPAs from the fork's [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest):
-   - `tsumiru-mod-unsigned-sidebyside.ipa` (`com.suwayomi.tachideskSorayomi.mod`) installs alongside the stock app.
-   - `tsumiru-mod-unsigned-sameid.ipa` (`com.suwayomi.tachideskSorayomi`) replaces the stock app ID (uninstall/back up the stock app first).
-2. Sign and install it with SideStore or AltStore (or TrollStore where supported).
+   - `tsumiru-mod-unsigned-sidebyside.ipa` (`com.suwayomi.tachideskSorayomi.mod`) — recommended; installs alongside the stock Tsumiru app.
+   - `tsumiru-mod-unsigned-sameid.ipa` (`com.suwayomi.tachideskSorayomi`) — uses the stock bundle ID; it cannot coexist with the App Store Tsumiru app, so back up and uninstall the stock app first.
+2. Sign and install it with SideStore or AltStore (or TrollStore where supported). The app is labeled **Tsumiru Mod**.
 
 **Server**
-1. Run a Suwayomi server. For the paired server-side fixes use the [Suwayomi Server Mod fork](https://github.com/Skelomorph/Suwayomi-Server).
+1. Run a Suwayomi server; for the paired server-side features and fixes use the [Suwayomi Server Mod fork](https://github.com/Skelomorph/Suwayomi-Server). Quick Docker install:
+   ```bash
+   docker run -d --name suwayomi-mod -p 4567:4567 \
+     -v suwayomi-mod-data:/home/suwayomi/.local/share/Tachidesk \
+     ghcr.io/skelomorph/suwayomi-server:latest
+   ```
+   Compose, default settings and upgrade notes are in the server fork's README.
 2. In Tsumiru Mod, enter your server address and log in with your server credentials.
 
 **Build from source**
@@ -79,13 +85,24 @@ cd Suwayomi-Tsumiru
 flutter pub get
 flutter gen-l10n
 dart run build_runner build --delete-conflicting-outputs
+flutter analyze
+flutter test   # run on macOS/Linux; Windows lacks the MSVC toolchain needed by pdfrx
 flutter build apk --release
-flutter build apk --release --android-project-arg=sideBySide=1
-# unsigned iOS IPAs (same-ID, then side-by-side bundle ID):
-flutter build ios --release --no-codesign
-FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.suwayomi.tachideskSorayomi.mod flutter build ios --release --no-codesign
 ```
-The generated router/l10n files are gitignored, so `build_runner` must run once after cloning (or after changing routes/providers). The mod targets Flutter 3.50.4 and Android minSdk 24 / iOS 15.0. Android signing is configured via `android/key.properties` (see `CONTRIBUTING.md`); iOS builds require Xcode with the iOS platform installed (CocoaPods `pod install` runs automatically; the AppCompat theme and `USE_BIOMETRIC` permission support BiometricPrompt).
+Copy the built `build/app/outputs/flutter-apk/app-release.apk` to `tsumiru-mod-sameid.apk`; build the side-by-side APK next (it overwrites the same output file):
+```bash
+flutter build apk --release --android-project-arg=sideBySide=1
+cp build/app/outputs/flutter-apk/app-release.apk ../tsumiru-mod-sidebyside.apk
+```
+For the two unsigned iOS IPAs on macOS:
+```bash
+flutter build ios --release --no-codesign
+# package build/ios/iphoneos/Runner.app as Payload/Runner.app in Payload/Runner.app -> tsumiru-mod-unsigned-sameid.ipa
+FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.suwayomi.tachideskSorayomi.mod \
+  flutter build ios --release --no-codesign
+# package again -> tsumiru-mod-unsigned-sidebyside.ipa
+```
+The generated router/l10n files are gitignored, so `build_runner` must run once after cloning (or after changing routes/providers). The mod targets Flutter 3.50.4 and Android minSdk 24 / iOS 15.0. Android signing is configured via `android/key.properties` (see `CONTRIBUTING.md`); use the CI workflow for production-signed release APKs. iOS builds require Xcode with the iOS platform installed; the AppCompat theme and `USE_BIOMETRIC` permission support BiometricPrompt. Full release steps are in [RELEASING.md](RELEASING.md) and changes are listed in [CHANGELOG-mod.md](CHANGELOG-mod.md).
 
 ## Screenshots
 
@@ -103,7 +120,10 @@ The generated router/l10n files are gitignored, so `build_runner` must run once 
 
 ## Download
 
-You need a running [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) that your device can reach. The [download page](https://tsumiru.app/download/) has install steps for each platform.
+> [!NOTE]
+> This section is inherited from upstream Tsumiru and its links point to the **stock upstream project**. For **Tsumiru Mod**, use the fork [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest) assets described under [Install Tsumiru Mod](#install-tsumiru-mod) above.
+
+You need a running [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (or the paired [Suwayomi Server Mod fork](https://github.com/Skelomorph/Suwayomi-Server)) that your device can reach. The upstream [download page](https://tsumiru.app/download/) has install steps for each platform.
 
 ### Android
 

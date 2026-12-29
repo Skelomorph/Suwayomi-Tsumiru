@@ -25,9 +25,11 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 - **Local files**: Settings → Local files
   - Add and read CBZ/ZIP comics stored on the device in a built-in page reader (pinch-zoom, page counter).
   - Add and read PDF files with the built-in PDF viewer (`pdfrx`).
-- **Install notes & cross-links** on the About screen: Android APK variants, iOS IPA, server pairing, backups, and a link to the Suwayomi Server Mod fork.
+- **Install notes & cross-links** on the About screen: Android APK variants, iOS IPAs, server pairing, backups, and a link to the Suwayomi Server Mod fork.
 - **Server Mod integration**: on launch the app reports this device's downloaded/failed chapter IDs and storage usage to the paired server fork's `/api/v1/mod` API; failed background downloads are reported with a server-side retry request. Settings → Devices & sync lists each device's storage/download state and merged cross-device chapter state (silently unavailable on older servers), with an opt-in auto-download toggle (up to 25 chapters per sync, skipped for series opted out of background downloads) and a manual "Download missing chapters" button.
 - **Cross-device auto-download**: opt-in setting queues chapters already downloaded on another synced device when they exist in this device's offline catalogue.
+
+### Reliability / privacy hardening
 - **Fail-closed app lock**: lock stays enabled if secure storage is temporarily unreadable, shows a retry action on the lock screen, and disables only when storage becomes readable and the PIN record is genuinely absent.
 - **Staged backup restore**: restore archives are validated and staged, then applied on next launch before the offline database opens; the live database is no longer closed mid-session.
 - **Lazy CBZ reader**: page images are decompressed on demand from disk instead of decoding the entire archive into memory; PDF files use the built-in `pdfrx` viewer.
@@ -49,8 +51,9 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 - iOS app label updated to **Tsumiru Mod**; two unsigned IPA variants are shipped (same bundle ID and side-by-side `.mod` bundle ID).
 
 ### Upgrade / Migration Notes
-- Same-ID APK cannot install over the stock signed app; back up first then uninstall/reinstall/restore.
-- Side-by-side APK installs alongside stock; settings can be transferred via local Backup & Restore.
+- **Android side-by-side** (`tsumiru-mod-sidebyside.apk`) is recommended and installs alongside stock; settings can be transferred via local Backup & Restore.
+- **Android same-ID** (`tsumiru-mod-sameid.apk`) uses the stock package ID; back up first, uninstall the stock app if Android rejects the update due to a signing-key mismatch, install, then restore.
+- **iOS side-by-side** (`tsumiru-mod-unsigned-sidebyside.ipa`) installs alongside stock Tsumiru through SideStore/AltStore. **iOS same-ID** (`tsumiru-mod-unsigned-sameid.ipa`) cannot coexist with the App Store app; uninstall stock first (unsigned IPAs require re-signing by SideStore/AltStore).
 - No personal data is stored in this repository or its build artifacts.
 
 ## 1.8.0-mod.1
