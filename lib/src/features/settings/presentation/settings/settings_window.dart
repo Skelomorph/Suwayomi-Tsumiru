@@ -265,6 +265,11 @@ class _SettingsWindowPageListState
                           title: l.reader,
                           location: const ReaderSettingsRoute().location,
                         ),
+                        (
+                          icon: FluentIcons.lock_closed_24_regular,
+                          title: l.modSecurity,
+                          location: const SecuritySettingsRoute().location,
+                        ),
                         if (isKeyboardRuntime)
                           (
                             icon: FluentIcons.keyboard_24_regular,
@@ -304,6 +309,16 @@ class _SettingsWindowPageListState
                           icon: FluentIcons.arrow_counterclockwise_24_regular,
                           title: l.backup,
                           location: const BackupRoute().location,
+                        ),
+                        (
+                          icon: FluentIcons.folder_24_regular,
+                          title: l.modLocalFiles,
+                          location: const LocalFilesRoute().location,
+                        ),
+                        (
+                          icon: FluentIcons.phone_desktop_24_regular,
+                          title: l.modDevicesTitle,
+                          location: const ModDevicesRoute().location,
                         ),
                       ]),
                       group(l.settingsGroupSuwayomi, [

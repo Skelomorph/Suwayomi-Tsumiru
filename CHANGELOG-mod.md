@@ -2,6 +2,13 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## 1.8.0-mod.2.1 — 2026-12-28
+
+### Bug Fixes
+- **Wide-screen/iPad Settings fix**: on expanded layouts (iPad and desktop), Settings uses a separate two-pane sidebar list that did not include the mod screens; **Security & privacy**, **Local files**, and **Devices & sync** are now present in that sidebar too.
+- Added proper GoRouter routes for **Local files** and **Devices & sync** so they open correctly from both compact and wide Settings layouts.
+- Version bumped to `1.8.0-mod.2.1+6003`.
+
 ## 1.8.0-mod.2 — 2026-12-28
 
 ### New Features

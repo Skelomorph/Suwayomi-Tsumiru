@@ -30,6 +30,7 @@ import '../features/hotkeys/presentation/hotkeys_settings_screen.dart';
 import '../features/library/presentation/category/edit_category_screen.dart';
 import '../features/library/presentation/duplicates/library_duplicates_screen.dart';
 import '../features/library/presentation/library/library_screen.dart';
+import '../features/local_library/presentation/local_files_screen.dart';
 import '../features/manga_book/presentation/downloads/downloads_screen.dart';
 import '../features/manga_book/presentation/manga_details/manga_details_screen.dart';
 import '../features/manga_book/presentation/reader/reader_screen.dart';
@@ -58,6 +59,7 @@ import '../features/settings/presentation/downloads/downloads_settings_screen.da
 import '../features/settings/presentation/general/general_screen.dart';
 import '../features/settings/presentation/general/widgets/start_screen_tile.dart';
 import '../features/settings/presentation/library/library_settings_screen.dart';
+import '../features/settings/presentation/mod_devices_screen.dart';
 import '../features/settings/presentation/more/more_screen.dart';
 import '../features/settings/presentation/notifications/notifications_settings_screen.dart';
 import '../features/settings/presentation/reader/reader_settings_screen.dart';
@@ -136,6 +138,8 @@ abstract class Routes {
   static const generalSettings = 'general';
   static const backup = 'backup';
   static const securitySettings = 'security';
+  static const localFiles = 'local-files';
+  static const modDevices = 'devices-sync';
   static const serverSettings = 'server';
   static const serverNetwork = 'network';
   static const serverWebInterface = 'web-interface';
@@ -411,6 +415,12 @@ GoRouter routerConfig(Ref ref) {
                         TypedGoRoute<BackupRoute>(path: Routes.backup),
                         TypedGoRoute<SecuritySettingsRoute>(
                           path: Routes.securitySettings,
+                        ),
+                        TypedGoRoute<LocalFilesRoute>(
+                          path: Routes.localFiles,
+                        ),
+                        TypedGoRoute<ModDevicesRoute>(
+                          path: Routes.modDevices,
                         ),
                         TypedGoRoute<DownloadsSettingsRoute>(
                           path: Routes.downloadsSettings,

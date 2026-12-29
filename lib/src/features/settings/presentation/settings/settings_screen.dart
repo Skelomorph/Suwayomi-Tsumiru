@@ -16,11 +16,9 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../account/data/account_providers.dart';
-import '../../../local_library/presentation/local_files_screen.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
-import '../mod_devices_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -130,20 +128,12 @@ class SettingsScreen extends ConsumerWidget {
                     SettingsGroupRow(
                       icon: FluentIcons.folder_24_regular,
                       title: context.l10n.modLocalFiles,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const LocalFilesScreen(),
-                        ),
-                      ),
+                      onTap: () => const LocalFilesRoute().push(context),
                     ),
                     SettingsGroupRow(
                       icon: FluentIcons.phone_desktop_24_regular,
                       title: context.l10n.modDevicesTitle,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ModDevicesScreen(),
-                        ),
-                      ),
+                      onTap: () => const ModDevicesRoute().push(context),
                     ),
                   ],
                 ),

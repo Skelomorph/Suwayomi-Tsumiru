@@ -524,6 +524,36 @@ class SecuritySettingsRoute extends GoRouteData
       detailNavigationPage(context, state, _screen);
 }
 
+class LocalFilesRoute extends GoRouteData with $LocalFilesRoute {
+  const LocalFilesRoute({this.highlight});
+
+  final String? highlight;
+
+  Widget get _screen => const LocalFilesScreen();
+
+  @override
+  Widget build(context, state) => DetailNavigationShellScreen(child: _screen);
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      detailNavigationPage(context, state, _screen);
+}
+
+class ModDevicesRoute extends GoRouteData with $ModDevicesRoute {
+  const ModDevicesRoute({this.highlight});
+
+  final String? highlight;
+
+  Widget get _screen => const ModDevicesScreen();
+
+  @override
+  Widget build(context, state) => DetailNavigationShellScreen(child: _screen);
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      detailNavigationPage(context, state, _screen);
+}
+
 class SettingsWindowShellRoute extends ShellRouteData {
   const SettingsWindowShellRoute();
 
