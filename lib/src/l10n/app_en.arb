@@ -4975,7 +4975,7 @@
   "modBackupSaved": "Backup saved",
   "modBackupRestoreTitle": "Restore device backup?",
   "modBackupRestoreBody": "This replaces this app's local settings, keep rules and offline database state with the backup. Server library and reading progress are not touched. Restart Tsumiru after restoring.",
-  "modBackupRestored": "Backup restored — restart Tsumiru to apply",
+  "modBackupRestored": "Backup staged - restart Tsumiru to apply",
   "modBackupWebDavTitle": "Upload backup to WebDAV",
   "modBackupWebDavSubtitle": "pCloud, Nextcloud, ownCloud, etc. via WebDAV",
   "modBackupWebDavBody": "Enter the WebDAV folder URL (ending in /), username and password. A device-named backup file is uploaded there.",
@@ -4985,5 +4985,141 @@
   "modBackupWebDavUpload": "Upload",
   "modBackupWebDavDone": "Backup uploaded to WebDAV",
   "modBackupWebDavFailed": "WebDAV upload failed",
-  "modServerImportNote": "Mihon/Tachibk import restores into the connected Suwayomi server (library, progress, settings) — not just this device's app."
+  "modServerImportNote": "Mihon/Tachibk import restores into the connected Suwayomi server (library, progress, settings) — not just this device's app.",
+  "modSecurity": "Security & privacy",
+  "modSecurityGroupLock": "App lock",
+  "modSecurityGroupPrivacy": "Privacy",
+  "modAppLockTitle": "App lock",
+  "modAppLockSubtitle": "Require a PIN to open Tsumiru",
+  "modAppLockedSubtitle": "Enter your PIN to unlock",
+  "modPinLabel": "PIN",
+  "modPinConfirm": "Confirm PIN",
+  "modPinRules": "Choose a 4 to 8 digit PIN. It is stored securely on this device.",
+  "modPinInvalid": "PIN must be 4 to 8 digits",
+  "modPinMismatch": "PINs do not match",
+  "modPinIncorrect": "Incorrect PIN",
+  "modPinChanged": "PIN changed",
+  "modUnlock": "Unlock",
+  "modUnlockBiometric": "Unlock with biometrics",
+  "modSetPinTitle": "Set app PIN",
+  "modCurrentPinLabel": "Enter current PIN",
+  "modDisableLockTitle": "Enter current PIN to disable app lock",
+  "modChangePin": "Change PIN",
+  "modBiometricTitle": "Unlock with biometrics",
+  "modBiometricSubtitle": "Use fingerprint or face unlock",
+  "modBiometricUnavailable": "Biometric unlock is not available on this device",
+  "modLockNow": "Lock now",
+  "modLockNowSubtitle": "Lock the app immediately",
+  "modHideRecentsTitle": "Hide app preview in recents",
+  "modHideRecentsSubtitle": "Block screenshots and app-switcher previews on supported devices",
+  "modInstallNotesTitle": "Tsumiru Mod install notes",
+  "modInstallNotesSubtitle": "Android APKs, iOS IPA, backups and server pairing",
+  "modInstallNotesBody": "Android: use the side-by-side APK (io.github.aaronbamblett.tsumiru.mod) alongside the stock app, or the same-ID APK (back up first, then uninstall the stock app before installing).\n\niOS: download the unsigned IPA from the fork release and sign/install it with SideStore or AltStore.\n\nServer: pair with the Suwayomi Server Mod fork for device sync, failure reporting with server-side retry and per-device storage reporting.\n\nBackups: Importing a Mihon .tachibk backup restores into the connected Suwayomi server, not just this device. Device-local backups restore this app's settings, keep rules and offline database.",
+  "modServerForkTitle": "Suwayomi Server Mod",
+  "modServerForkSubtitle": "Server fork that pairs with this app",
+  "modAutoBackupTitle": "Scheduled backups",
+  "modAutoBackupSubtitle": "Automatically save a device backup on a schedule",
+  "modAutoBackupInterval": "Backup interval",
+  "modAutoBackupEveryDays": "Every {days} days",
+  "@modAutoBackupEveryDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "modAutoBackupKeep": "Backups to keep",
+  "modAutoBackupKeepCount": "{count} backups",
+  "@modAutoBackupKeepCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "modBackupNow": "Back up now",
+  "modBackupNowSubtitle": "Save a backup to the app's TsumiruBackups folder",
+  "modBackupNowDone": "Backup saved to TsumiruBackups",
+  "modAutoBackupWebDavTitle": "Upload automatic backups to WebDAV",
+  "modAutoBackupWebDavSubtitle": "Also send scheduled backups to the WebDAV folder",
+  "modBackupWebDavSettings": "WebDAV settings",
+  "modBackupWebDavSettingsSubtitle": "Folder URL, username and password",
+  "modBackupWebDavPassKeep": "Password / app password (leave blank to keep saved)",
+  "modBackupWebDavSaved": "WebDAV settings saved",
+  "modMangaOverridesTitle": "Series overrides",
+  "modMuteNotificationsTitle": "Mute notifications",
+  "modMuteNotificationsSubtitle": "Do not notify about new chapters for this series",
+  "modBackgroundDownloadsTitle": "Background downloads",
+  "modBackgroundDownloadsSubtitle": "Include this series in catch-up and keep-rule background downloads",
+  "modReaderOverridesNote": "Reader mode, layout, orientation and tap settings can be overridden per series from the reader settings menu.",
+  "modQueueMaxTitle": "Max queued chapters",
+  "modQueueMaxUnlimited": "Unlimited",
+  "modQueueMaxValue": "{count} chapters",
+  "@modQueueMaxValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "modDownloadWindowTitle": "Download schedule",
+  "modDownloadWindowEnable": "Restrict background downloads to a time window",
+  "modDownloadWindowSubtitle": "Queued downloads pause outside the window and resume when it opens",
+  "modWindowStart": "Start hour",
+  "modWindowEnd": "End hour",
+  "modHourValue": "{hour}:00",
+  "@modHourValue": {
+    "placeholders": {
+      "hour": {
+        "type": "int"
+      }
+    }
+  },
+  "modDownloadsPausedSchedule": "Downloads paused by the scheduled download window",
+  "modLocalFiles": "Local files",
+  "modLocalFilesSubtitle": "Read CBZ/ZIP comics and PDF files stored on this device",
+  "modLocalFilesAdd": "Add local files",
+  "modLocalFilesAdded": "Local files added",
+  "modLocalFilesEmpty": "No local comics yet. Add CBZ or ZIP files from device storage.",
+  "modLocalFilesDeleteTitle": "Remove local file?",
+  "modLocalFilesDeleteBody": "Delete {name} from this device's local library?",
+  "@modLocalFilesDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "modLocalPdfNotSupported": "PDF page rendering is not supported yet in this local reader. Use CBZ/ZIP.",
+  "modLocalComicLoadFailed": "Could not read this archive",
+  "modLocalComicNoPages": "No image pages found in this archive",
+  "modDevicesTitle": "Devices & sync",
+  "modDevicesSubtitle": "Device storage and cross-device download state",
+  "modDevicesRefresh": "Refresh",
+  "modDevicesSyncNow": "Sync this device now",
+  "modDevicesSynced": "Device synced",
+  "modDevicesUnavailable": "Server mod API not available. Connect to the Suwayomi Server Mod fork to see devices.",
+  "modDevicesEmpty": "No devices reported yet.",
+  "modDevicesMergedDownloaded": "Downloaded across devices",
+  "modDevicesMergedFailed": "Failed across devices",
+  "modDevicesDownloadedLabel": "Downloaded",
+  "modDevicesFailedLabel": "Failed",
+  "modDevicesStorageUsed": "Storage used",
+  "modPinSaveFailed": "Could not save the PIN to secure storage. App lock was not changed.",
+  "modQueueLimitReached": "Download queue is full. Raise or clear the max queued chapters limit.",
+  "modPinStorageUnavailable": "Secure storage is unavailable. Retry, or use biometrics if enabled.",
+  "modRetry": "Retry",
+  "modCrossDeviceAutoTitle": "Download chapters saved on other devices",
+  "modCrossDeviceAutoSubtitle": "Automatically queue chapters already downloaded on another synced device (up to 25 per sync)",
+  "modCrossDeviceDownloadNow": "Download missing chapters from other devices",
+  "modCrossDeviceDownloadNowSubtitle": "Queue up to 25 chapters from other devices now, including previously failed ones",
+  "modCrossDeviceQueued": "Queued {count} chapters from other devices",
+  "@modCrossDeviceQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "modCrossDeviceNone": "No missing chapters from other devices to queue"
 }

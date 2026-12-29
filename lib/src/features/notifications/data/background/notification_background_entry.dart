@@ -6,6 +6,7 @@
 
 import 'package:workmanager/workmanager.dart';
 
+import '../../../settings/presentation/backup/data/local_backup_service.dart';
 import 'notification_worker.dart';
 
 const kNewChapterCheckTask = 'tsumiru.newChapterCheck';
@@ -26,6 +27,9 @@ void notificationCallbackDispatcher() {
       case kNewChapterCheckTask:
       case kNewChapterPeriodicName:
         return runNewChapterCheck();
+      case kLocalBackupTask:
+      case kLocalBackupPeriodicName:
+        return runScheduledLocalBackup();
       default:
         return true;
     }

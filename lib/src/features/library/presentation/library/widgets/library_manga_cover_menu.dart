@@ -33,6 +33,7 @@ import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/offline_runtime_storage.dart';
 import '../../../../offline/presentation/keep_rule_picker.dart';
 import '../../../../offline/presentation/offline_action_confirmations.dart';
+import '../../../../settings/presentation/manga_overrides_dialog.dart';
 import '../../../../tracking/domain/track_progress_gate.dart';
 import '../controller/library_manga_list.dart';
 import 'edit_mangas_category_dialog.dart';
@@ -114,6 +115,18 @@ Future<void> showLibraryMangaCoverMenu({
             label: context.l10n.keepOffline,
           ),
         ),
+      PopupMenuItem<void>(
+        onTap: () => showMangaOverridesDialog(
+          context,
+          ref,
+          mangaId: manga.id,
+          title: manga.title,
+        ),
+        child: ChapterMenuRow(
+          icon: FluentIcons.settings_24_regular,
+          label: context.l10n.modMangaOverridesTitle,
+        ),
+      ),
       PopupMenuItem<void>(
         onTap: () => startMigration(context, mangaIds: [manga.id]),
         child: ChapterMenuRow(

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -19,18 +20,32 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import ca.mpreg.imagedecoder.ImageDecoder
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
-import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownActivity;
+import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownPlugin
 
 private const val JPEG_MAX_SIDE = 65_500
 
-class MainActivity: FlutterAndroidVolumeKeydownActivity() {
+class MainActivity: FlutterFragmentActivity() {
     private val backgroundExecutor = Executors.newFixedThreadPool(3)
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val sink = FlutterAndroidVolumeKeydownPlugin.eventSink
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && sink != null) {
+            sink.success(true)
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && sink != null) {
+            sink.success(false)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
     private var pageStripDecoder: PageStripDecoder? = null
     private var statusBarRequestId = 0
     private var pendingStatusBarHidden: Boolean? = null
@@ -74,6 +89,22 @@ class MainActivity: FlutterAndroidVolumeKeydownActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AppUpdateChannel.register(this, flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/screen_security")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setSecure") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                runOnUiThread {
+                    if (enabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                    result.success(null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tsumiru/image_transcoder")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

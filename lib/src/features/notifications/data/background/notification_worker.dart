@@ -14,6 +14,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../constants/endpoints.dart';
 import '../../../../l10n/generated/app_localizations.dart';
@@ -29,6 +30,7 @@ import '../../../offline/data/background/catchup_download_executor.dart';
 import '../../../offline/data/background/catchup_work_spec.dart';
 import '../../../offline/data/background/record_seal.dart';
 import '../../../offline/data/offline_media_storage.dart';
+import '../../../settings/data/manga_overrides.dart';
 import '../../domain/new_chapter_detection.dart';
 import '../local_notification_service.dart';
 import '../notification_state_store.dart';
@@ -281,7 +283,15 @@ Future<bool> runNewChapters(
     after = page.endCursor;
   }
 
-  final allowedMangaIds = config.allowedMangaIds(mangaCategories);
+  final mutedMangaIds = mutedNotificationMangaIds(
+    await SharedPreferences.getInstance(),
+  );
+  var allowedMangaIds = config.allowedMangaIds(mangaCategories);
+  if (mutedMangaIds.isNotEmpty) {
+    allowedMangaIds = {
+      ...(allowedMangaIds ?? all.map((n) => n.mangaId).toSet()),
+    }..removeAll(mutedMangaIds);
+  }
   final result = detectNewChapters(
     candidates: [
       for (final n in all)

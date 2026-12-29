@@ -2,6 +2,57 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## 1.8.0-mod.2
+
+### New Features
+- **Security & privacy**: Settings → Security & privacy
+  - App lock with a 4–8 digit PIN (salted SHA-256 hash stored in secure storage).
+  - Biometric unlock (fingerprint / face) via `local_auth` when available.
+  - Locks automatically when the app leaves the foreground and shows a full lock screen.
+  - Recents/screenshot protection: Android `FLAG_SECURE`, iOS app-switcher blur overlay, and a privacy cover while inactive.
+  - Change PIN, lock now, and hide-recents toggle.
+- **Scheduled device backups**: Settings → Backup → Scheduled backups
+  - Automatic local backups to the app's `TsumiruBackups/` folder using WorkManager (Android) / BGTask (iOS).
+  - Configurable interval (1/3/7/14/30 days) and retention (1/2/3/5/10 backups), plus **Back up now**.
+  - Saved WebDAV settings and optional automatic WebDAV upload of scheduled backups.
+- **Per-series overrides** from the library cover menu → **Series overrides**:
+  - Mute new-chapter notifications for a series.
+  - Exclude a series from background catch-up/keep-rule downloads.
+  - Reader mode, layout, orientation and tap settings already support per-series overrides in the reader settings menu.
+- **Queue scheduling limits** in Settings → Downloads:
+  - Max queued chapters (0 = unlimited).
+  - Background download time window (start/end hour) with automatic pause/resume and a pause reason.
+- **Local files**: Settings → Local files
+  - Add and read CBZ/ZIP comics stored on the device in a built-in page reader (pinch-zoom, page counter).
+  - Add and read PDF files with the built-in PDF viewer (`pdfrx`).
+- **Install notes & cross-links** on the About screen: Android APK variants, iOS IPA, server pairing, backups, and a link to the Suwayomi Server Mod fork.
+- **Server Mod integration**: on launch the app reports this device's downloaded/failed chapter IDs and storage usage to the paired server fork's `/api/v1/mod` API; failed background downloads are reported with a server-side retry request. Settings → Devices & sync lists each device's storage/download state and merged cross-device chapter state (silently unavailable on older servers), with an opt-in auto-download toggle (up to 25 chapters per sync, skipped for series opted out of background downloads) and a manual "Download missing chapters" button.
+- **Cross-device auto-download**: opt-in setting queues chapters already downloaded on another synced device when they exist in this device's offline catalogue.
+- **Fail-closed app lock**: lock stays enabled if secure storage is temporarily unreadable, shows a retry action on the lock screen, and disables only when storage becomes readable and the PIN record is genuinely absent.
+- **Staged backup restore**: restore archives are validated and staged, then applied on next launch before the offline database opens; the live database is no longer closed mid-session.
+- **Lazy CBZ reader**: page images are decompressed on demand from disk instead of decoding the entire archive into memory; PDF files use the built-in `pdfrx` viewer.
+- **iOS hide-recents toggle**: the Android `FLAG_SECURE` and iOS app-switcher blur are now both controlled by Security & privacy → Hide recents.
+
+### Bug Fixes / Review fixes
+- Scheduled and manual device backups now resolve account-scoped/non-account offline storage and snapshot SQLite consistently (`VACUUM INTO`) instead of reading a hardcoded path.
+- Device sync / failure reports now also work with Basic auth and servers hosted under a subpath.
+- Background download window now also stops active downloads when the window closes (and resumes at the next window), not just before starting.
+- Local save now checks the queue limit before pinning or requesting a server download and shows a message when the queue is full.
+- Biometric unlock on Android uses AppCompat launch/normal themes and `USE_BIOMETRIC`, avoiding crashes on Android 8 and below.
+- iOS app-switcher privacy blur now targets the active scene window (FlutterSceneDelegate); app lock refuses to enable if the PIN cannot be written to secure storage.
+- Local file import sanitizes file names and ignores unsupported extensions.
+- Server mod state updates are fully synchronized, `retryScheduled` reflects what was actually queued, and device/payload sizes are capped.
+
+### Changes / Improvements
+- Version bumped to `1.8.0-mod.2+6002`.
+- iOS deployment target raised to 15.0 (required by `pdfrx`).
+- iOS app label updated to **Tsumiru Mod**; two unsigned IPA variants are shipped (same bundle ID and side-by-side `.mod` bundle ID).
+
+### Upgrade / Migration Notes
+- Same-ID APK cannot install over the stock signed app; back up first then uninstall/reinstall/restore.
+- Side-by-side APK installs alongside stock; settings can be transferred via local Backup & Restore.
+- No personal data is stored in this repository or its build artifacts.
+
 ## 1.8.0-mod.1
 
 ### New Features

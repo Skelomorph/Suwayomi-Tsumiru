@@ -48,6 +48,7 @@ import '../features/offline/presentation/offline_settings_screen.dart';
 import '../features/onboarding/data/onboarding_complete.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/quick_open/presentation/search_stack/search_stack_screen.dart';
+import '../features/security/presentation/security_settings_screen.dart';
 import '../features/settings/presentation/advanced/advanced_screen.dart';
 import '../features/settings/presentation/appearance/appearance_screen.dart';
 import '../features/settings/presentation/backup/backup_screen.dart';
@@ -134,6 +135,7 @@ abstract class Routes {
   static const appearanceSettings = 'appearance';
   static const generalSettings = 'general';
   static const backup = 'backup';
+  static const securitySettings = 'security';
   static const serverSettings = 'server';
   static const serverNetwork = 'network';
   static const serverWebInterface = 'web-interface';
@@ -407,6 +409,9 @@ GoRouter routerConfig(Ref ref) {
                           ],
                         ),
                         TypedGoRoute<BackupRoute>(path: Routes.backup),
+                        TypedGoRoute<SecuritySettingsRoute>(
+                          path: Routes.securitySettings,
+                        ),
                         TypedGoRoute<DownloadsSettingsRoute>(
                           path: Routes.downloadsSettings,
                         ),

@@ -1,89 +1,42 @@
 // Copyright (c) 2026 Contributors to the Suwayomi project
 //
-// LOCAL MOD: device-local backup/restore (settings, keep rules/offline DB) + WebDAV upload.
+// LOCAL MOD: device-local backup/restore (settings, keep rules/offline DB)
+// + scheduled automatic backups + WebDAV upload.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/file_picker_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../auth/data/secure_credentials_provider.dart';
 import '../../../../offline/data/offline_runtime_storage.dart';
 import '../../../widgets/settings_group_card/settings_group_card.dart';
+import '../data/local_backup_service.dart';
 
-const _deviceNameKey = 'mod_device_name';
-const _backupFormat = 'tsumiru-mod-local-backup';
-
-String _safeName(String value) {
-  final v = value.trim().replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
-  return v.isEmpty ? 'device' : v;
-}
-
-Future<String> loadModDeviceName(WidgetRef ref) async {
+Future<Uint8List> buildLocalBackup(WidgetRef ref) async {
   final prefs = ref.read(sharedPreferencesProvider);
-  final saved = prefs.getString(_deviceNameKey);
-  if (saved != null && saved.trim().isNotEmpty) return saved.trim();
-  final def = Platform.isIOS
-      ? 'iOS Device'
-      : (Platform.isAndroid ? 'Android Device' : Platform.operatingSystem);
-  await prefs.setString(_deviceNameKey, def);
-  return def;
-}
-
-Map<String, Object?> _encodePref(Object? v) {
-  if (v == null) return {'t': 'null'};
-  if (v is bool) return {'t': 'bool', 'v': v};
-  if (v is int) return {'t': 'int', 'v': v};
-  if (v is double) return {'t': 'double', 'v': v};
-  if (v is String) return {'t': 'string', 'v': v};
-  if (v is List<String>) return {'t': 'stringList', 'v': v};
-  return {'t': 'skip'};
-}
-
-Future<Uint8List?> buildLocalBackup(WidgetRef ref) async {
-  final prefs = ref.read(sharedPreferencesProvider);
-  final device = await loadModDeviceName(ref);
-  final prefValues = <String, Object?>{};
-  for (final k in prefs.getKeys()) {
-    prefValues[k] = _encodePref(prefs.get(k));
-  }
-  final files = <String, List<int>>{};
+  final device = await loadOrCreateDeviceName(prefs);
   final runtime = ref.read(offlineRuntimeStorageProvider);
+  String? dbPath;
   if (runtime != null) {
     try {
       await runtime.db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch (_) {}
-    final dbFile = File('${runtime.paths.baseDir}/catalog.sqlite');
-    if (await dbFile.exists()) {
-      files['catalog.sqlite'] = await dbFile.readAsBytes();
-    }
+    dbPath = '${runtime.paths.baseDir}/catalog.sqlite';
   }
-  final manifest = {
-    'format': _backupFormat,
-    'version': 1,
-    'device': device,
-    'created': DateTime.now().toUtc().toIso8601String(),
-    'platform': Platform.operatingSystem,
-    'prefs': prefValues,
-  };
-  final archive = Archive();
-  archive.addFile(
-    ArchiveFile.bytes('manifest.json', utf8.encode(jsonEncode(manifest))),
+  return buildLocalBackupBytes(
+    prefs: prefs,
+    device: device,
+    databasePath: dbPath,
   );
-  files.forEach((name, bytes) {
-    archive.addFile(ArchiveFile.bytes(name, bytes));
-  });
-  final encoded = ZipEncoder().encode(archive);
-  return Uint8List.fromList(encoded);
 }
 
 Future<int> restoreLocalBackupBytes(WidgetRef ref, Uint8List bytes) async {
@@ -94,76 +47,34 @@ Future<int> restoreLocalBackupBytes(WidgetRef ref, Uint8List bytes) async {
   if (manifestFile == null) throw const FormatException('manifest missing');
   final manifest =
       jsonDecode(utf8.decode(manifestFile.content)) as Map<String, dynamic>;
-  if (manifest['format'] != _backupFormat) {
+  if (manifest['format'] != kLocalBackupFormat) {
     throw const FormatException('not a Tsumiru Mod backup');
   }
-  final prefs = ref.read(sharedPreferencesProvider);
-  final prefMap = (manifest['prefs'] as Map?)?.cast<String, dynamic>() ?? {};
-  for (final k in prefs.getKeys().toList()) {
-    await prefs.remove(k);
-  }
-  for (final entry in prefMap.entries) {
-    final m = (entry.value as Map?)?.cast<String, dynamic>();
-    if (m == null) continue;
-    final v = m['v'];
-    switch (m['t']) {
-      case 'bool':
-        if (v is bool) await prefs.setBool(entry.key, v);
-      case 'int':
-        if (v is int) await prefs.setInt(entry.key, v);
-      case 'double':
-        if (v is num) await prefs.setDouble(entry.key, v.toDouble());
-      case 'string':
-        if (v is String) await prefs.setString(entry.key, v);
-      case 'stringList':
-        if (v is List) {
-          await prefs.setStringList(entry.key, v.map((e) => '$e').toList());
-        }
-    }
-  }
   final dbFile = find('catalog.sqlite');
-  final runtime = ref.read(offlineRuntimeStorageProvider);
-  if (dbFile != null && runtime != null) {
-    try {
-      await runtime.db.close();
-    } catch (_) {}
-    final target = File('${runtime.paths.baseDir}/catalog.sqlite');
-    await target.writeAsBytes(dbFile.content, flush: true);
-    for (final suffix in const ['-wal', '-shm']) {
-      final f = File('${target.path}.$suffix');
-      try {
-        if (await f.exists()) await f.delete();
-      } catch (_) {}
+  if (dbFile != null) {
+    final raw = dbFile.content;
+    if (raw.length < 16 ||
+        String.fromCharCodes(raw.take(15)) != 'SQLite format 3') {
+      throw const FormatException('catalogue in backup is invalid');
     }
   }
+  await stageLocalRestore(bytes);
   return 1;
 }
 
-Future<bool> uploadBackupToWebDav(
-  String url,
-  String username,
-  String password,
-  Uint8List bytes,
-) async {
-  final uri = Uri.parse(url);
-  final req = http.Request('PUT', uri)
-    ..headers['Content-Type'] = 'application/zip'
-    ..bodyBytes = bytes;
-  if (username.isNotEmpty || password.isNotEmpty) {
-    req.headers['Authorization'] =
-        'Basic ${base64Encode(utf8.encode('$username:$password'))}';
-  }
-  final streamed = await req.send().timeout(const Duration(seconds: 60));
-  return streamed.statusCode >= 200 && streamed.statusCode < 300;
-}
-
-class LocalBackupSection extends ConsumerWidget {
+class LocalBackupSection extends ConsumerStatefulWidget {
   const LocalBackupSection({super.key});
 
-  Future<String> _deviceName(WidgetRef ref) => loadModDeviceName(ref);
+  @override
+  ConsumerState<LocalBackupSection> createState() => _LocalBackupSectionState();
+}
 
+class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
   Future<void> _editDeviceName(WidgetRef ref, BuildContext context) async {
-    final controller = TextEditingController(text: await _deviceName(ref));
+    final prefs = ref.read(sharedPreferencesProvider);
+    final controller = TextEditingController(
+      text: await loadOrCreateDeviceName(prefs),
+    );
     if (!context.mounted) return;
     final result = await showDialog<String>(
       context: context,
@@ -192,24 +103,18 @@ class LocalBackupSection extends ConsumerWidget {
       ),
     );
     if (result != null && result.isNotEmpty) {
-      await ref.read(sharedPreferencesProvider).setString(
-        _deviceNameKey,
-        result,
-      );
+      await prefs.setString(kModDeviceNameKey, result);
+      if (mounted) setState(() {});
     }
   }
 
   Future<void> _export(WidgetRef ref, BuildContext context) async {
     final toast = ref.read(toastProvider);
+    final prefs = ref.read(sharedPreferencesProvider);
     try {
       final bytes = await buildLocalBackup(ref);
-      if (bytes == null) return;
-      final device = _safeName(await _deviceName(ref));
-      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
-        RegExp(r'[:.]'),
-        '-',
-      );
-      final name = 'tsumiru-$device-$stamp.tsumiru.zip';
+      final device = safeBackupDeviceName(await loadOrCreateDeviceName(prefs));
+      final name = backupFileName(device);
       final result = await FilePicker.saveFile(fileName: name, bytes: bytes);
       if (result != null && context.mounted) {
         toast?.show(context.l10n.modBackupSaved);
@@ -256,19 +161,25 @@ class LocalBackupSection extends ConsumerWidget {
     }
   }
 
-  Future<void> _webdav(WidgetRef ref, BuildContext context) async {
+  Future<void> _editWebDavSettings(WidgetRef ref, BuildContext context) async {
     final toast = ref.read(toastProvider);
-    final urlCtl = TextEditingController();
-    final userCtl = TextEditingController();
+    final prefs = ref.read(sharedPreferencesProvider);
+    final storage = ref.read(secureStorageProvider);
+    final urlCtl = TextEditingController(
+      text: prefs.getString(kBackupWebDavUrlKey) ?? '',
+    );
+    final userCtl = TextEditingController(
+      text: prefs.getString(kBackupWebDavUserKey) ?? '',
+    );
     final passCtl = TextEditingController();
     final go = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(context.l10n.modBackupWebDavTitle),
+        title: Text(context.l10n.modBackupWebDavSettings),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.l10n.modBackupWebDavBody),
+            Text(context.l10n.modBackupWebDavSettingsSubtitle),
             const SizedBox(height: 12),
             TextField(
               controller: urlCtl,
@@ -286,7 +197,7 @@ class LocalBackupSection extends ConsumerWidget {
               controller: passCtl,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: context.l10n.modBackupWebDavPass,
+                labelText: context.l10n.modBackupWebDavPassKeep,
               ),
             ),
           ],
@@ -300,28 +211,38 @@ class LocalBackupSection extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.modBackupWebDavUpload),
+            child: Text(context.l10n.save),
           ),
         ],
       ),
     );
     if (go != true) return;
+    await prefs.setString(kBackupWebDavUrlKey, urlCtl.text.trim());
+    await prefs.setString(kBackupWebDavUserKey, userCtl.text.trim());
+    if (passCtl.text.isNotEmpty) {
+      await writeSecure(storage, kBackupWebDavPassKey, passCtl.text);
+    }
+    final enabled = prefs.getBool(kAutoBackupEnabledKey) == true;
+    if (enabled) await syncAutoBackupSchedule(prefs);
+    if (context.mounted) toast?.show(context.l10n.modBackupWebDavSaved);
+  }
+
+  Future<void> _uploadWebDav(WidgetRef ref, BuildContext context) async {
+    final toast = ref.read(toastProvider);
+    final prefs = ref.read(sharedPreferencesProvider);
+    final url = prefs.getString(kBackupWebDavUrlKey)?.trim() ?? '';
+    if (url.isEmpty) {
+      await _editWebDavSettings(ref, context);
+      return;
+    }
     try {
       final bytes = await buildLocalBackup(ref);
-      if (bytes == null) return;
-      final device = _safeName(await _deviceName(ref));
-      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
-        RegExp(r'[:.]'),
-        '-',
-      );
-      var url = urlCtl.text.trim();
-      if (url.endsWith('/')) url = '$url' 'tsumiru-$device-$stamp.tsumiru.zip';
-      final ok = await uploadBackupToWebDav(
-        url,
-        userCtl.text.trim(),
-        passCtl.text,
-        bytes,
-      );
+      final device = await loadOrCreateDeviceName(prefs);
+      final user = prefs.getString(kBackupWebDavUserKey) ?? '';
+      final pass = await readWebDavPassword() ?? '';
+      final target =
+          '${url.endsWith('/') ? url : '$url/'}${backupFileName(device)}';
+      final ok = await uploadBackupToWebDav(target, user, pass, bytes);
       if (context.mounted) {
         if (ok) {
           toast?.show(context.l10n.modBackupWebDavDone);
@@ -334,8 +255,73 @@ class LocalBackupSection extends ConsumerWidget {
     }
   }
 
+  Future<void> _backupNow(WidgetRef ref, BuildContext context) async {
+    final toast = ref.read(toastProvider);
+    final prefs = ref.read(sharedPreferencesProvider);
+    try {
+      final bytes = await buildLocalBackup(ref);
+      final device = await loadOrCreateDeviceName(prefs);
+      await saveBackupToAppDir(prefs, bytes, device: device);
+      await prefs.setString(
+        kAutoBackupLastKey,
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      if (context.mounted) toast?.show(context.l10n.modBackupNowDone);
+    } catch (e) {
+      toast?.showError('$e');
+    }
+  }
+
+  Future<void> _pickNumber(
+    WidgetRef ref,
+    BuildContext context, {
+    required String title,
+    required int current,
+    required List<int> options,
+    required String Function(int) label,
+    required Future<void> Function(int) onSelected,
+  }) async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final v in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, v),
+              child: Row(
+                children: [
+                  Icon(
+                    v == current
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(label(v)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected != null) {
+      await onSelected(selected);
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    final autoEnabled = prefs.getBool(kAutoBackupEnabledKey) ?? false;
+    final interval = (prefs.getInt(kAutoBackupIntervalDaysKey) ?? 7).clamp(
+      1,
+      30,
+    );
+    final keep = (prefs.getInt(kAutoBackupKeepKey) ?? 3).clamp(1, 100);
+    final webdavAuto = prefs.getBool(kAutoBackupWebDavKey) ?? false;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -355,7 +341,7 @@ class LocalBackupSection extends ConsumerWidget {
             ListTile(
               title: Text(context.l10n.modDeviceNameTitle),
               subtitle: FutureBuilder<String>(
-                future: _deviceName(ref),
+                future: loadOrCreateDeviceName(prefs),
                 builder: (_, snap) => Text(snap.data ?? ''),
               ),
               onTap: () => _editDeviceName(ref, context),
@@ -371,9 +357,87 @@ class LocalBackupSection extends ConsumerWidget {
               onTap: () => _import(ref, context),
             ),
             ListTile(
+              title: Text(context.l10n.modBackupWebDavSettings),
+              subtitle: Text(context.l10n.modBackupWebDavSettingsSubtitle),
+              onTap: () => _editWebDavSettings(ref, context),
+            ),
+            ListTile(
               title: Text(context.l10n.modBackupWebDavTitle),
               subtitle: Text(context.l10n.modBackupWebDavSubtitle),
-              onTap: () => _webdav(ref, context),
+              onTap: () => _uploadWebDav(ref, context),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+          child: Text(
+            context.l10n.modAutoBackupTitle,
+            style: context.textTheme.labelMedium?.copyWith(
+              color: context.theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ),
+        SettingsGroupCard(
+          children: [
+            SwitchListTile(
+              title: Text(context.l10n.modAutoBackupTitle),
+              subtitle: Text(context.l10n.modAutoBackupSubtitle),
+              value: autoEnabled,
+              onChanged: (v) async {
+                await prefs.setBool(kAutoBackupEnabledKey, v);
+                await syncAutoBackupSchedule(prefs);
+                if (mounted) setState(() {});
+              },
+            ),
+            if (autoEnabled) ...[
+              ListTile(
+                title: Text(context.l10n.modAutoBackupInterval),
+                subtitle: Text(context.l10n.modAutoBackupEveryDays(interval)),
+                onTap: () => _pickNumber(
+                  ref,
+                  context,
+                  title: context.l10n.modAutoBackupInterval,
+                  current: interval,
+                  options: const [1, 3, 7, 14, 30],
+                  label: (v) => context.l10n.modAutoBackupEveryDays(v),
+                  onSelected: (v) async {
+                    await prefs.setInt(kAutoBackupIntervalDaysKey, v);
+                    await syncAutoBackupSchedule(prefs);
+                  },
+                ),
+              ),
+              ListTile(
+                title: Text(context.l10n.modAutoBackupKeep),
+                subtitle: Text(context.l10n.modAutoBackupKeepCount(keep)),
+                onTap: () => _pickNumber(
+                  ref,
+                  context,
+                  title: context.l10n.modAutoBackupKeep,
+                  current: keep,
+                  options: const [1, 2, 3, 5, 10],
+                  label: (v) => context.l10n.modAutoBackupKeepCount(v),
+                  onSelected: (v) async {
+                    await prefs.setInt(kAutoBackupKeepKey, v);
+                  },
+                ),
+              ),
+              SwitchListTile(
+                title: Text(context.l10n.modAutoBackupWebDavTitle),
+                subtitle: Text(context.l10n.modAutoBackupWebDavSubtitle),
+                value: webdavAuto,
+                onChanged: (v) async {
+                  await prefs.setBool(kAutoBackupWebDavKey, v);
+                  await syncAutoBackupSchedule(prefs);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+            ListTile(
+              title: Text(context.l10n.modBackupNow),
+              subtitle: Text(context.l10n.modBackupNowSubtitle),
+              onTap: () => _backupNow(ref, context),
             ),
           ],
         ),

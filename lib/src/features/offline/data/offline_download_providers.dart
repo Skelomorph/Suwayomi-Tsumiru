@@ -66,6 +66,7 @@ import 'offline_download_manager.dart';
 import 'offline_download_permission.dart';
 import 'offline_download_progress.dart';
 import 'offline_page_store.dart';
+import 'offline_queue_limits.dart';
 import 'offline_reconciler.dart';
 import 'offline_repository.dart';
 import 'offline_runtime_storage.dart';
@@ -240,8 +241,19 @@ double? offlineChapterProgress(Ref ref, int chapterId) {
 }
 
 /// Pins a manual save; queues server fetching if needed. No-op without a synced local row.
-Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) {
-  final read = ProviderScope.containerOf(ref.context, listen: false).read;
+Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) => saveChapterToDeviceWithContainer(
+  ProviderScope.containerOf(ref.context, listen: false),
+  chapterId,
+  context: ref.context,
+);
+
+/// Container-based variant usable from startup/background flows without a [WidgetRef].
+Future<void> saveChapterToDeviceWithContainer(
+  ProviderContainer container,
+  int chapterId, {
+  BuildContext? context,
+}) {
+  final read = container.read;
   return _trackForegroundWrite(read, (current) async {
     final coordinator = read(offlineDownloadCoordinatorProvider);
     if (coordinator == null) return;
@@ -249,6 +261,21 @@ Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) {
     final db = read(offlineDatabaseProvider);
     final chapter = await repo.chapterById(chapterId);
     if (!current() || chapter == null) return;
+    final maxQueued = queueMaxChaptersOf(read(sharedPreferencesProvider));
+    if (maxQueued > 0 &&
+        chapter.deviceState != OfflineDeviceState.queued &&
+        chapter.deviceState != OfflineDeviceState.downloading) {
+      final queued = await db.chaptersInState(OfflineDeviceState.queued);
+      final downloading = await db.chaptersInState(
+        OfflineDeviceState.downloading,
+      );
+      if (queued.length + downloading.length >= maxQueued) {
+        if (current() && context != null && context.mounted) {
+          read(toastProvider)?.showError(context.l10n.modQueueLimitReached);
+        }
+        return;
+      }
+    }
     try {
       await verifyDownloadPermission(read);
       if (!current()) return;

@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
@@ -27,6 +28,7 @@ import '../../../notifications/controller/notification_settings_providers.dart';
 import '../../../notifications/controller/notifications_controller.dart';
 import '../../../notifications/data/local_notification_service.dart';
 import '../../../notifications/data/notification_state_store.dart';
+import '../../../settings/data/mod_server_api.dart';
 import '../../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
@@ -38,6 +40,7 @@ import '../offline_download_stall.dart';
 import '../offline_media_storage.dart';
 import '../offline_page_store.dart';
 import '../offline_paths.dart';
+import '../offline_queue_limits.dart';
 import '../offline_repository.dart';
 import '../offline_server_identity_repository.dart';
 import '../offline_settings_providers.dart';
@@ -181,6 +184,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           'connection' => l10n.notificationDownloadsPausedNoServer,
           'background' => l10n.notificationDownloadsPausedBackground,
           'budget' => l10n.notificationDownloadsPausedBudget,
+          'schedule' => l10n.modDownloadsPausedSchedule,
           'storage_missing' => l10n.notificationDownloadsPausedStorageMissing,
           'storage_full' => l10n.notificationDownloadsPausedStorageFull,
           'storage_readonly' => l10n.notificationDownloadsPausedStorageReadOnly,
@@ -215,6 +219,14 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       await _publishStall('storage_missing');
       return true;
     }
+    final prefs = _ref.read(sharedPreferencesProvider);
+    if (!isWithinDownloadWindow(prefs)) {
+      _ref.read(offlineDownloadRestrictionProvider.notifier).set('schedule');
+      await _publishStall('schedule');
+      _scheduleWindowBoundary(prefs);
+      return true;
+    }
+    _scheduleWindowBoundary(prefs);
     final connected = connections.any((r) => r != ConnectivityResult.none);
     final unmetered =
         connections.contains(ConnectivityResult.wifi) ||
@@ -260,6 +272,60 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   DateTime? _parkedUntil;
   Duration _parkBackoff = _minParkBackoff;
   Timer? _parkTimer;
+  Timer? _windowTimer;
+
+  void _scheduleWindowBoundary(SharedPreferences prefs) {
+    _windowTimer?.cancel();
+    final next = nextDownloadWindowBoundary(prefs, DateTime.now());
+    if (next == null || _disposed) return;
+    final delay = next.difference(DateTime.now());
+    _windowTimer = _timer(
+      delay.isNegative ? Duration.zero : delay,
+      () => unawaited(_onDownloadWindowBoundary()),
+    );
+  }
+
+  Future<void> _onDownloadWindowBoundary() async {
+    if (_disposed || _isPaused() || _suppressRestarts) return;
+    try {
+      final prefs = _ref.read(sharedPreferencesProvider);
+      if (!isWithinDownloadWindow(prefs)) {
+        if ((await _pendingChapters()).isEmpty) return;
+        _ref.read(offlineDownloadRestrictionProvider.notifier).set('schedule');
+        await _publishStall('schedule');
+        try {
+          if (await _gateway.isRunningService) await _gateway.stop();
+        } catch (error) {
+          logger.w('Offline: stopping service at window end failed: $error');
+        }
+        _scheduleWindowBoundary(prefs);
+        return;
+      }
+      _scheduleWindowBoundary(prefs);
+      await ensureServiceRunning(force: true);
+    } catch (error) {
+      logger.e('Offline: download window boundary failed: $error');
+    }
+  }
+
+  Future<void> onDownloadWindowChanged() async {
+    if (!_isAndroid()) return;
+    if (_isPaused() || (await _pendingChapters()).isEmpty) {
+      await _clearStall();
+      return;
+    }
+    final restricted = await _refreshRestriction();
+    if (restricted) {
+      if (_ref.read(offlineDownloadRestrictionProvider) == 'schedule' &&
+          await _gateway.isRunningService) {
+        await _gateway.stop();
+      }
+      return;
+    }
+    if (!await _gateway.isRunningService) {
+      await ensureServiceRunning();
+    }
+  }
 
   // Epoch prevents a slow earlier commit from clearing a later park.
   int _parkEpoch = 0;
@@ -307,6 +373,15 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     });
     _ref.listen(offlineWifiOnlyProvider, (_, next) {
       unawaited(onWifiOnlyChanged(next ?? true));
+    });
+    _ref.listen(downloadWindowEnabledProvider, (_, _) {
+      unawaited(onDownloadWindowChanged());
+    });
+    _ref.listen(downloadWindowStartProvider, (_, _) {
+      unawaited(onDownloadWindowChanged());
+    });
+    _ref.listen(downloadWindowEndProvider, (_, _) {
+      unawaited(onDownloadWindowChanged());
     });
     _ref.listen(serverUnreachableProvider, (_, _) {
       unawaited(_refreshRestriction());
@@ -391,6 +466,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     _burstTimer = null;
     _handoffTimer?.cancel();
     _parkTimer?.cancel();
+    _windowTimer?.cancel();
     await _pendingSub?.cancel();
     _pendingSub = null;
     await _queuePublishFlight;
@@ -414,6 +490,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     _handoffTimer?.cancel();
     unawaited(_pendingSub?.cancel());
     _parkTimer?.cancel();
+    _windowTimer?.cancel();
     // Non-Android registration never touched WidgetsBinding; disposal must not require it either.
     if (!_isAndroid()) return;
     WidgetsBinding.instance.removeObserver(this);
@@ -469,6 +546,13 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           return;
         }
         _yieldedService = false;
+      }
+      if (restricted &&
+          _ref.read(offlineDownloadRestrictionProvider) == 'schedule') {
+        if (running) {
+          await _gateway.stop();
+        }
+        return;
       }
       if (running) {
         await _restoreActiveAttempt();
@@ -1595,6 +1679,18 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           if (message != null && message.isNotEmpty) {
             _sessionFailureMessage = message;
           }
+          // LOCAL MOD: report the failure to the paired server mod and let it
+          // re-enqueue the chapter when supported (silently ignored otherwise).
+          unawaited(
+            reportModFailureFromRef(
+              _ref,
+              mangaId: data['mangaId'] as int?,
+              chapterId: chapterId,
+              kind: 'download',
+              message: message ?? '',
+              retry: true,
+            ),
+          );
         }
         recordDiagnostic(
           '[${_now().toIso8601String()}] offline-fgs: chapter-terminal '

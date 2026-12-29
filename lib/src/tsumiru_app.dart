@@ -21,6 +21,7 @@ import 'features/local_server/presentation/local_server_startup_gate.dart';
 import 'features/notifications/controller/notifications_controller.dart';
 import 'features/notifications/data/background/notification_worker.dart';
 import 'features/notifications/data/local_notification_service.dart';
+import 'features/security/presentation/app_lock_gate.dart';
 import 'features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import 'features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart';
@@ -121,7 +122,8 @@ class TsumiruApp extends HookConsumerWidget {
         final toastWrapped = AppSystemUiPolicy(
           child: SideInsetSafeArea(child: FToastBuilder()(context, child)),
         );
-        return ScrollbarTheme(
+        return AppLockGate(
+          child: ScrollbarTheme(
           data: context.windowSizeClass >= WindowSizeClass.medium
               ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
               : const ScrollbarThemeData(),
@@ -155,6 +157,7 @@ class TsumiruApp extends HookConsumerWidget {
               ),
             ),
           ),
+        ),
         );
       },
       title: kAppName,

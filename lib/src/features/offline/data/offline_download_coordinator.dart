@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/network/graphql_errors.dart';
@@ -14,6 +16,7 @@ import 'chapter_download_engine.dart';
 import 'chapter_manifest.dart';
 import 'offline_database.dart';
 import 'offline_page_store.dart';
+import 'offline_queue_limits.dart';
 
 typedef PageUrlsResolver = Future<List<String>> Function(int chapterId);
 
@@ -161,6 +164,17 @@ class OfflineDownloadCoordinator {
     ({OfflineKeepRule rule, int count})? expectedKeepConfig,
   }) async {
     if (_deleting.containsKey(chapterId)) return;
+    final maxQueued = queueMaxChaptersOf(await SharedPreferences.getInstance());
+    if (maxQueued > 0) {
+      final queued = await db.chaptersInState(OfflineDeviceState.queued);
+      final downloading = await db.chaptersInState(
+        OfflineDeviceState.downloading,
+      );
+      if (queued.length + downloading.length >= maxQueued) {
+        logger.w('Offline: queue limit reached ($maxQueued) - skipping enqueue');
+        return;
+      }
+    }
     await db.transaction(() async {
       // Recheck under the transaction: a racing delete must block queueing even a none row.
       if (_deleting.containsKey(chapterId)) return;

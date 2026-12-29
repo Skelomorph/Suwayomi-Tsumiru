@@ -73,6 +73,23 @@ Future<String?> readSecureOrAbsent(
   }
 }
 
+/// Like [readSecureOrAbsent], but reports storage failures without suppressing
+/// later reads. Used by features that must distinguish "missing" from "locked".
+Future<({String? value, bool failed})> readSecureWithStatus(
+  FlutterSecureStorage storage,
+  String key,
+) async {
+  if (insecure.needsInsecureWebStorage) {
+    return (value: insecure.readInsecureWebValue(key), failed: false);
+  }
+  try {
+    return (value: await storage.read(key: key), failed: false);
+  } catch (error) {
+    logger.w('Secure storage read failed for $key: ${_describe(error)}');
+    return (value: null, failed: true);
+  }
+}
+
 /// Returns whether persistence succeeded; refusal leaves the caller's in-memory value active.
 Future<bool> writeSecure(
   FlutterSecureStorage storage,

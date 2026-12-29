@@ -7,6 +7,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../global_providers/global_providers.dart';
+import '../../../settings/data/manga_overrides.dart';
 import '../account_storage_paths.dart';
 import '../offline_database.dart';
 import '../offline_download_providers.dart';
@@ -45,6 +46,7 @@ Future<bool> writeCatchupWorkSpec(
 
         final db = read(offlineDatabaseProvider);
         final nets = read(safetyNetConfigProvider);
+        final overrides = readMangaOverrides(read(sharedPreferencesProvider));
         final specs = <CatchupMangaSpec>[];
         var usedBytes = 0;
         // One query for the chapters the spec describes: loading every
@@ -61,6 +63,7 @@ Future<bool> writeCatchupWorkSpec(
             }
           }
           if (m.keepRule == OfflineKeepRule.off) continue;
+          if (overrides[m.id]?.backgroundDownloads == false) continue;
           final chapters = all;
           specs.add(
             CatchupMangaSpec(

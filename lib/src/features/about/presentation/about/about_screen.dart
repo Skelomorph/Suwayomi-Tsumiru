@@ -288,6 +288,39 @@ class AboutScreen extends HookConsumerWidget {
                           toast,
                         ),
                       ),
+                      ListTile(
+                        title: Text(context.l10n.modInstallNotesTitle),
+                        subtitle: Text(context.l10n.modInstallNotesSubtitle),
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: Text(context.l10n.modInstallNotesTitle),
+                            content: SingleChildScrollView(
+                              child: Text(context.l10n.modInstallNotesBody),
+                            ),
+                            actions: [
+                              FilledButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: Text(
+                                  MaterialLocalizations.of(
+                                    dialogContext,
+                                  ).okButtonLabel,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      ListTile(
+                        title: Text(context.l10n.modServerForkTitle),
+                        subtitle: Text(context.l10n.modServerForkSubtitle),
+                        trailing: Icon(BrandIcons.github),
+                        onTap: () => launchUrlInWeb(
+                          context,
+                          AppUrls.serverModUrl.url,
+                          toast,
+                        ),
+                      ),
                     ],
                   ),
                   if (about != null) ...[

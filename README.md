@@ -26,6 +26,67 @@
 
 Tsumiru is a client for [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server), so [you'll need a server running first](https://github.com/Suwayomi/Suwayomi-Server#downloading-and-running-the-app). Your library and reading progress are stored on the server, and Tsumiru reads them on Android, iOS, Linux, Windows, macOS or the web. Guides and the FAQ are at [tsumiru.app](https://tsumiru.app).
 
+## Tsumiru Mod (unofficial fork)
+
+This repository is an **unofficial community mod** of [Tsumiru](https://github.com/Suwayomi/Suwayomi-Tsumiru). It is not affiliated with or endorsed by the upstream Tsumiru, Suwayomi, or Mihon projects. All original code and features come from those projects — please support and star the upstream source:
+
+- **Upstream client (Tsumiru):** https://github.com/Suwayomi/Suwayomi-Tsumiru
+- **Upstream server (Suwayomi-Server):** https://github.com/Suwayomi/Suwayomi-Server
+- **Paired server mod fork:** https://github.com/Skelomorph/Suwayomi-Server
+- **Original inspiration (Tachidesk-Sorayomi / Mihon):** https://github.com/Suwayomi/Tachidesk-Sorayomi and https://github.com/mihonapp/mihon
+
+Inherited Tsumiru features include offline chapter downloads and reading, the webtoon reader with pinch-to-zoom, guided server setup, incognito mode, 13 themes + custom accent/AMOLED, server login (`simple_login`/`ui_login`) with secure credential storage, library sorting/filtering and bulk downloads, plus Mihon/Tachibk-compatible server backups. See the upstream README for the full feature list.
+
+### Features added by this mod
+
+- **Security & privacy** (Settings → Security & privacy): PIN app lock with salted hash in secure storage, biometric unlock, automatic lock on backgrounding, hidden app-switcher/screenshot previews (Android `FLAG_SECURE`, iOS app-switcher blur + privacy cover).
+- **Scheduled device backups** (Settings → Backup): automatic local backups with configurable interval and retention, "Back up now", saved WebDAV settings and optional automatic WebDAV upload; restore is staged and applied on next launch.
+- **Per-series overrides** (library cover menu → Series overrides): mute new-chapter notifications and exclude a series from background catch-up/keep-rule downloads. Reader mode/layout/orientation/tap overrides are available per series in the reader settings menu.
+- **Queue scheduling limits** (Settings → Downloads): max queued chapters and a background download time window (stops active downloads when the window closes and resumes at the next window).
+- **Local files** (Settings → Local files): add and read CBZ/ZIP comics (lazy per-page decompression) and PDF files stored on the device.
+- **Install notes & server-fork link** in About.
+- **Server Mod integration**: launch-time device sync (downloaded/failed chapters + storage usage) to the paired Suwayomi Server Mod API, failure reporting with server-side retry, and a Settings → Devices & sync screen showing each device's storage/download state plus merged cross-device state. Optional "Download chapters saved on other devices" queues missing chapters automatically (up to 25 per sync, respecting per-series background-download opt-outs), with a manual button on Devices & sync.
+- **Queue-friendly retries**: chapters waiting on the server download queue stay queued/resumable instead of becoming Failed; background retry budgets no longer create false terminal errors.
+- **Retry All** buttons on the series page and On Device screens.
+- **Force clear download locks** (Settings → Advanced) without deleting anything.
+- **Local Backup & Restore** with device-named `.tsumiru.zip` files and WebDAV upload.
+- **Fork update channel**: in-app update checks point to `Skelomorph/Suwayomi-Tsumiru`.
+- **Android build variants**: same package ID (`io.github.aaronbamblett.tsumiru`) or side-by-side (`io.github.aaronbamblett.tsumiru.mod`).
+- **iOS build variants**: unsigned IPAs for same bundle ID (`com.suwayomi.tachideskSorayomi`) or side-by-side (`com.suwayomi.tachideskSorayomi.mod`), both labeled **Tsumiru Mod**.
+
+### Install Tsumiru Mod
+
+**Android**
+1. Download one of the APKs from the fork's [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest):
+   - `tsumiru-mod-sidebyside.apk` (`io.github.aaronbamblett.tsumiru.mod`) installs alongside the stock app.
+   - `tsumiru-mod-sameid.apk` replaces the stock app ID. Back up first (Settings → Backup → device backup), uninstall the stock app, install this APK, then restore.
+2. Allow install from your browser/file manager if Android asks.
+
+**iOS**
+1. Download one of the unsigned IPAs from the fork's [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest):
+   - `tsumiru-mod-unsigned-sidebyside.ipa` (`com.suwayomi.tachideskSorayomi.mod`) installs alongside the stock app.
+   - `tsumiru-mod-unsigned-sameid.ipa` (`com.suwayomi.tachideskSorayomi`) replaces the stock app ID (uninstall/back up the stock app first).
+2. Sign and install it with SideStore or AltStore (or TrollStore where supported).
+
+**Server**
+1. Run a Suwayomi server. For the paired server-side fixes use the [Suwayomi Server Mod fork](https://github.com/Skelomorph/Suwayomi-Server).
+2. In Tsumiru Mod, enter your server address and log in with your server credentials.
+
+**Build from source**
+```bash
+git clone -b mod-tweaks https://github.com/Skelomorph/Suwayomi-Tsumiru.git
+cd Suwayomi-Tsumiru
+flutter pub get
+flutter gen-l10n
+dart run build_runner build --delete-conflicting-outputs
+flutter build apk --release
+flutter build apk --release --android-project-arg=sideBySide=1
+# unsigned iOS IPAs (same-ID, then side-by-side bundle ID):
+flutter build ios --release --no-codesign
+FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.suwayomi.tachideskSorayomi.mod flutter build ios --release --no-codesign
+```
+The generated router/l10n files are gitignored, so `build_runner` must run once after cloning (or after changing routes/providers). The mod targets Flutter 3.50.4 and Android minSdk 24 / iOS 15.0. Android signing is configured via `android/key.properties` (see `CONTRIBUTING.md`); iOS builds require Xcode with the iOS platform installed (CocoaPods `pod install` runs automatically; the AppCompat theme and `USE_BIOMETRIC` permission support BiometricPrompt).
+
 ## Screenshots
 
 <img src="./.github/readme-images/phone-series-framed.png" alt="A series page on Android" width="26%"/> <img src="flatpak/screenshots/02-series.png" alt="A series page on desktop" width="71%"/>

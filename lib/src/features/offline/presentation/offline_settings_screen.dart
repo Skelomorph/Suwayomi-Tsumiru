@@ -25,6 +25,7 @@ import '../../settings/search/settings_search_registry.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../data/background/catchup_settings.dart';
 import '../data/offline_download_providers.dart';
+import '../data/offline_queue_limits.dart';
 import '../data/offline_repository.dart';
 import '../data/offline_settings_providers.dart';
 import '../data/offline_storage_location.dart';
@@ -197,6 +198,74 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
             ),
           ),
         ),
+        SettingsHighlightTarget(
+          id: 'queueMaxChapters',
+          child: SettingsPropTile(
+            title: context.l10n.modQueueMaxTitle,
+            subtitle: ref.watch(queueMaxChaptersProvider) == 0
+                ? context.l10n.modQueueMaxUnlimited
+                : context.l10n.modQueueMaxValue(
+                    ref.watch(queueMaxChaptersProvider),
+                  ),
+            type: SettingsPropType.numberSlider(
+              min: 0,
+              max: 100,
+              value: ref.watch(queueMaxChaptersProvider),
+              onChanged: (v) async {
+                ref.read(queueMaxChaptersProvider.notifier).set(v);
+                return null;
+              },
+            ),
+          ),
+        ),
+      ],
+    ),
+    SettingsGroupHeading(label: context.l10n.modDownloadWindowTitle),
+    SettingsGroupCard(
+      children: [
+        SettingsPropTile(
+          title: context.l10n.modDownloadWindowEnable,
+          subtitle: context.l10n.modDownloadWindowSubtitle,
+          type: SettingsPropType.switchTile(
+            value: ref.watch(downloadWindowEnabledProvider) ?? false,
+            onChanged: (v) async {
+              await ref.read(downloadWindowEnabledProvider.notifier).set(v);
+              return null;
+            },
+          ),
+        ),
+        if (ref.watch(downloadWindowEnabledProvider) ?? false) ...[
+          SettingsPropTile(
+            title: context.l10n.modWindowStart,
+            subtitle: context.l10n.modHourValue(
+              ref.watch(downloadWindowStartProvider) ?? 0,
+            ),
+            type: SettingsPropType.numberSlider(
+              min: 0,
+              max: 23,
+              value: ref.watch(downloadWindowStartProvider) ?? 0,
+              onChanged: (v) async {
+                ref.read(downloadWindowStartProvider.notifier).set(v);
+                return null;
+              },
+            ),
+          ),
+          SettingsPropTile(
+            title: context.l10n.modWindowEnd,
+            subtitle: context.l10n.modHourValue(
+              ref.watch(downloadWindowEndProvider) ?? 6,
+            ),
+            type: SettingsPropType.numberSlider(
+              min: 0,
+              max: 23,
+              value: ref.watch(downloadWindowEndProvider) ?? 6,
+              onChanged: (v) async {
+                ref.read(downloadWindowEndProvider.notifier).set(v);
+                return null;
+              },
+            ),
+          ),
+        ],
       ],
     ),
     ...deleteChaptersSection(

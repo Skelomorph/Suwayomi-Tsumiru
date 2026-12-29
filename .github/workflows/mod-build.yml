@@ -51,6 +51,7 @@ jobs:
           path: dist/*.apk
 
   ios:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -64,17 +65,26 @@ jobs:
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
-      - name: Build unsigned iOS app
+      - name: Build unsigned iOS app (same bundle ID)
         run: flutter build ios --release --no-codesign
-      - name: Package unsigned IPA
+      - name: Package same-ID IPA
         run: |
-          mkdir -p dist/ipa/Payload
-          cp -R build/ios/iphoneos/Runner.app dist/ipa/Payload/
-          cd dist/ipa && zip -qry ../tsumiru-mod-unsigned.ipa Payload
+          mkdir -p dist/ipa-sameid/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/ipa-sameid/Payload/
+          cd dist/ipa-sameid && zip -qry ../tsumiru-mod-unsigned-sameid.ipa Payload
+      - name: Build unsigned iOS app (side-by-side bundle ID)
+        env:
+          FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER: com.suwayomi.tachideskSorayomi.mod
+        run: flutter build ios --release --no-codesign
+      - name: Package side-by-side IPA
+        run: |
+          mkdir -p dist/ipa-sidebyside/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/ipa-sidebyside/Payload/
+          cd dist/ipa-sidebyside && zip -qry ../tsumiru-mod-unsigned-sidebyside.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: tsumiru-mod-ios
-          path: dist/tsumiru-mod-unsigned.ipa
+          path: dist/*.ipa
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

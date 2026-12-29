@@ -508,6 +508,22 @@ class AccountCodesRoute extends GoRouteData with $AccountCodesRoute {
       detailNavigationPage(context, state, _screen);
 }
 
+class SecuritySettingsRoute extends GoRouteData
+    with $SecuritySettingsRoute {
+  const SecuritySettingsRoute({this.highlight});
+
+  final String? highlight;
+
+  Widget get _screen => const SecuritySettingsScreen();
+
+  @override
+  Widget build(context, state) => DetailNavigationShellScreen(child: _screen);
+
+  @override
+  Page<void> buildPage(BuildContext context, GoRouterState state) =>
+      detailNavigationPage(context, state, _screen);
+}
+
 class SettingsWindowShellRoute extends ShellRouteData {
   const SettingsWindowShellRoute();
 

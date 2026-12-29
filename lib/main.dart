@@ -56,10 +56,13 @@ import 'src/features/offline/data/offline_runtime_storage.dart';
 import 'src/features/offline/data/offline_server_identity_repository.dart';
 import 'src/features/onboarding/data/onboarding_complete.dart';
 import 'src/features/onboarding/data/server_resolver.dart';
+import 'src/features/settings/data/cross_device_downloads.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/long_strip_padding_preference_migration.dart';
+import 'src/features/settings/data/mod_server_api.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
 import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
+import 'src/features/settings/presentation/backup/data/local_backup_service.dart';
 import 'src/features/settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import 'src/features/settings/presentation/server/widget/client/server_url_tile/hosted_base_uri.dart';
 import 'src/features/settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -67,8 +70,7 @@ import 'src/features/settings/presentation/server/widget/credential_popup/creden
 import 'src/features/settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import 'src/features/tracking/data/tracker_oauth.dart';
 import 'src/features/tracking/data/tracker_oauth_browser_stub.dart'
-    if (dart.library.js_interop)
-        'src/features/tracking/data/tracker_oauth_browser_web.dart';
+    if (dart.library.js_interop) 'src/features/tracking/data/tracker_oauth_browser_web.dart';
 import 'src/global_providers/global_providers.dart';
 import 'src/routes/router_config.dart';
 import 'src/tsumiru_app.dart';
@@ -146,6 +148,8 @@ Future<void> _startApp() async {
     '(${defaultTargetPlatform.name})',
   );
   final sharedPreferences = await SharedPreferences.getInstance();
+  await applyPendingLocalRestore(sharedPreferences);
+  unawaited(syncAutoBackupSchedule(sharedPreferences));
   final localServer = LocalServerController(prefs: sharedPreferences);
   // Restore the desktop window before the first frame.
   await initDesktopWindow(
@@ -408,6 +412,18 @@ Future<void> _startApp() async {
   await CatchupStateStore(sharedPreferences).setLaunchHold(true);
   try {
     await restoreAccountSession(container);
+    unawaited(
+      syncModDeviceOnLaunch(container).then((response) async {
+        if (response == null) return;
+        if (container
+                .read(sharedPreferencesProvider)
+                .getBool(kCrossDeviceAutoDownloadKey) !=
+            true) {
+          return;
+        }
+        await downloadCrossDeviceMissing(container, syncResponse: response);
+      }),
+    );
     _logBoot(
       container.read(offlineEnabledProvider)
           ? 'offline storage ready'
@@ -430,9 +446,7 @@ Future<void> _startApp() async {
         hostedProbeResult = result;
         final target = activeContainer;
         try {
-          target
-              .read(hostedWebProbeResultProvider.notifier)
-              .update(result);
+          target.read(hostedWebProbeResultProvider.notifier).update(result);
           if (hostedWeb) {
             await applyHostedSignInMode(target, result);
           }
@@ -455,6 +469,7 @@ Future<void> _startApp() async {
       ran = true;
       await action();
     }
+
     try {
       await activeContainer.read(accountSessionStorageProvider).run(runOnce);
     } on StateError {
@@ -524,7 +539,9 @@ Future<void> _startApp() async {
         try {
           await restoreAccountSession(next);
         } catch (error, stack) {
-          debugPrint('account storage restore after local server failed: $error\n$stack');
+          debugPrint(
+            'account storage restore after local server failed: $error\n$stack',
+          );
         }
       }
       next.read(authCredentialsStoreProvider.notifier).activateSession();
@@ -709,11 +726,15 @@ void _onFatalError(Object error, StackTrace stack) {
 void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
   Future<void> handleUri(Uri uri) async {
     final container = currentContainer();
-    final current = container.read(authCredentialsStoreProvider.notifier).captureSession();
+    final current = container
+        .read(authCredentialsStoreProvider.notifier)
+        .captureSession();
     if (!current()) return;
     try {
       final toast = container.read(toastProvider);
-      final outcome = await container.read(trackerOAuthProvider).handleCallback(uri);
+      final outcome = await container
+          .read(trackerOAuthProvider)
+          .handleCallback(uri);
       if (!current()) return;
       final context = rootNavigatorKey.currentContext;
       if (context == null || !context.mounted) return;
