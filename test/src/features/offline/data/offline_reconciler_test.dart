@@ -77,7 +77,7 @@ void main() {
   );
 
   test(
-    'when the server keeps failing, finished downloads are kept',
+    'when the server keeps failing, finished downloads are kept and missing stays resumable',
     () async {
       await db.upsertMangaMetadata(
         id: 1,
@@ -109,14 +109,15 @@ void main() {
         onServerDownload: (ids) async => server.addAll(ids),
       ).reconcileManga(1);
       final failed = (await db.chapterById(1))!;
-      expect(failed.deviceState, OfflineDeviceState.error);
+      // LOCAL MOD: waiting on the server stays queued/resumable instead of becoming Failed.
+      expect(failed.deviceState, OfflineDeviceState.none);
       expect(failed.downloadGeneration, before.downloadGeneration);
-      expect(failed.serverFetchAttempts, 5);
+      expect(failed.serverFetchAttempts, 6);
       expect(
         (await db.chapterById(2))!.deviceState,
         OfflineDeviceState.downloaded,
       );
-      expect(server, isEmpty);
+      expect(server, {1});
       expect(device, isEmpty);
     },
   );
@@ -150,5 +151,4 @@ void main() {
   // ── RC5: convergence under storage cap ──────────────────────────────────────
 
   // ── preview: plan without the download lock ────────────────────────────────
-
 }

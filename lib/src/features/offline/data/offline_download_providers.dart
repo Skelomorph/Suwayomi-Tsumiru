@@ -57,6 +57,7 @@ import 'background/catchup_spec_writer.dart';
 import 'background/catchup_work_spec.dart';
 import 'chapter_commit.dart';
 import 'chapter_download_engine.dart';
+import 'keep_rule_sync.dart';
 import 'offline_awaiting_server_downloads.dart';
 import 'offline_background_downloads.dart';
 import 'offline_chapter_catchup.dart';
@@ -241,11 +242,12 @@ double? offlineChapterProgress(Ref ref, int chapterId) {
 }
 
 /// Pins a manual save; queues server fetching if needed. No-op without a synced local row.
-Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) => saveChapterToDeviceWithContainer(
-  ProviderScope.containerOf(ref.context, listen: false),
-  chapterId,
-  context: ref.context,
-);
+Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) =>
+    saveChapterToDeviceWithContainer(
+      ProviderScope.containerOf(ref.context, listen: false),
+      chapterId,
+      context: ref.context,
+    );
 
 /// Container-based variant usable from startup/background flows without a [WidgetRef].
 Future<void> saveChapterToDeviceWithContainer(
@@ -416,14 +418,14 @@ Future<AsyncValue<void>> recordReadingProgress(
             return Future.value(const AsyncValue<void>.data(null));
           }
           return recordReadingProgressWithDependencies(
-          offlineEnabled: offline,
-          offlineDatabase: db,
-          repository: repository,
-          chapterId: chapterId,
-          lastPageRead: lastPageRead,
-          isRead: isRead,
-          completionChapterIds: completionChapterIds,
-          isCurrentSession: current,
+            offlineEnabled: offline,
+            offlineDatabase: db,
+            repository: repository,
+            chapterId: chapterId,
+            lastPageRead: lastPageRead,
+            isRead: isRead,
+            completionChapterIds: completionChapterIds,
+            isCurrentSession: current,
           );
         }),
       );
@@ -462,7 +464,7 @@ Future<AsyncValue<void>> recordReadingProgressWithDependencies({
       final cause = e is OperationMessageException ? e.exception : e;
       if (!isConnectionError(cause)) return result;
     } else if (result.hasError) {
-    return result;
+      return result;
     }
   }
 
@@ -943,7 +945,6 @@ Future<void> flushPendingReadDeletes(ProviderContainer container) =>
       }
     });
 
-
 /// Pass container.read for work that can outlive its widget.
 Future<void> maybeDeleteOnManualLocal(ReadFn read, {required int chapterId}) =>
     _trackForegroundWrite(read, (current) async {
@@ -971,7 +972,6 @@ Future<void> _deleteDeviceCopyIfDeletable(
     logger.e('Offline: on-device delete-on-read failed for $chapterId: $e');
   }
 });
-
 
 /// Deletes the server copies and cascades to the device; pass container.read after async widget work.
 Future<void> maybeDeleteOnManualServer(
@@ -1208,8 +1208,7 @@ Future<void> _pushPendingProgress(
       if (!current()) return;
       try {
         trackResult.showToastOnError(container.read(toastProvider));
-      } catch (_) {
-      }
+      } catch (_) {}
     } catch (e) {
       // Tracker failures must not interrupt progress sync.
       logger.e('Offline: tracker push skipped for manga $mangaId: $e');
@@ -1345,6 +1344,12 @@ Future<void> _removeMangaFromLibraryAndPurgeOwned(
   container.invalidate(downloadStatusProvider);
   if (db == null) return;
   await db.setKeepRule(mangaId, OfflineKeepRule.off, 3);
+  await recordKeepRuleChange(
+    container.read(sharedPreferencesProvider),
+    mangaId,
+    OfflineKeepRule.off,
+    3,
+  );
   // Cancel incomplete downloads too, or in-flight work can recreate files after removal.
   if (!current()) return;
   for (final c in await db.chaptersForManga(mangaId)) {
@@ -1595,6 +1600,12 @@ Future<void> _detachKeepRuleOwned(
     }
     await db.setKeepRule(mangaId, OfflineKeepRule.off, cfg.count);
   });
+  await recordKeepRuleChange(
+    container.read(sharedPreferencesProvider),
+    mangaId,
+    OfflineKeepRule.off,
+    cfg.count,
+  );
   if (!current()) return;
   await reconcileMangaContainer(container, mangaId);
 }
@@ -1652,6 +1663,12 @@ Future<void> _removeKeepRuleAndDeleteOwned(
   final cfg = await repo.keepConfigFor(mangaId);
   if (!current()) return;
   await db.setKeepRule(mangaId, OfflineKeepRule.off, cfg.count);
+  await recordKeepRuleChange(
+    container.read(sharedPreferencesProvider),
+    mangaId,
+    OfflineKeepRule.off,
+    cfg.count,
+  );
   if (!current()) return;
   for (final c in await db.chaptersForManga(mangaId)) {
     if (!current()) return;
@@ -1680,6 +1697,13 @@ Future<void> changeKeepRule(
       await read(backgroundDownloadControllerProvider).withOwnership(() async {
         if (!current()) return;
         await read(offlineDatabaseProvider).setKeepRule(mangaId, rule, count);
+        if (!current()) return;
+        await recordKeepRuleChange(
+          read(sharedPreferencesProvider),
+          mangaId,
+          rule,
+          count,
+        );
         if (!current()) return;
         await _reconcileAccountManga(read, mangaId, startDownload: false);
         if (!current()) return;

@@ -1,6 +1,6 @@
 # Tsumiru Mod Release Workflow
 
-Last updated: 2026-12-28 (for fork release `v1.8.0-mod.2.1`).
+Last updated: 2026-12-29 (for fork release `v1.8.0-mod.2.2`).
 
 Follow this checklist for every Tsumiru Mod release. Update the README **Fork tracking** table
 (fork release, upstream baseline, docs updated date) and the `CHANGELOG-mod.md` heading date on
@@ -8,13 +8,14 @@ every release.
 
 ## 1. Prepare the release
 
-1. Bump `version:` in `pubspec.yaml` (format `1.8.0-mod.N+60NN`, keep versionCode monotonic).
-2. Update `CHANGELOG-mod.md` (new section at the top) and `README.md` feature/install lists.
-3. Update iOS label/bundle IDs if changed:
+1. **Incremental numbering**: bug fixes increment the last number (`mod.2.1` → `mod.2.2`, and server `mod.1` → `mod.1.1`). Bump the minor number (`mod.2.x` → `mod.3.0`) only for a feature batch or multiple user-visible changes.
+2. Bump `version:` in `pubspec.yaml` (format `1.8.0-mod.N+60NN`, keep versionCode monotonic).
+3. Update `CHANGELOG-mod.md` (new section at the top) and `README.md` feature/install lists.
+4. Update iOS label/bundle IDs if changed:
    - same-ID bundle: `com.suwayomi.tachideskSorayomi`
    - side-by-side bundle: `com.suwayomi.tachideskSorayomi.mod`
    - display name: `Tsumiru Mod`
-4. Run formatting, generated code and analysis:
+5. Run formatting, generated code and analysis:
    ```bash
    dart format lib test
    flutter pub get
@@ -22,7 +23,7 @@ every release.
    dart run build_runner build --delete-conflicting-outputs
    flutter analyze
    ```
-5. Run tests on a macOS host/VM (Windows lacks the MSVC toolchain needed by `pdfrx` native assets):
+6. Run tests on a macOS host/VM (Windows lacks the MSVC toolchain needed by `pdfrx` native assets):
    ```bash
    flutter test
    ```

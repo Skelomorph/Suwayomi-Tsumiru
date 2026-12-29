@@ -10,6 +10,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../routes/navigation.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
@@ -26,6 +27,7 @@ import '../../../../manga_book/presentation/manga_details/widgets/chapter_contex
     show ChapterMenuRow, menuAnchorForPoint;
 import '../../../../manga_book/presentation/manga_details/widgets/edit_manga_category_dialog.dart';
 import '../../../../migration/presentation/screens/migration_window.dart';
+import '../../../../offline/data/keep_rule_sync.dart';
 import '../../../../offline/data/offline_chapter_catchup.dart';
 import '../../../../offline/data/offline_database.dart';
 import '../../../../offline/data/offline_download_providers.dart';
@@ -324,6 +326,12 @@ Future<void> keepLibraryMangasOffline(
     await runtime.track(() async {
       await sync?.syncManga(manga, fetchedAtGen: sync.syncGeneration);
       await db.setKeepRule(manga.id, picked.rule, picked.count);
+      await recordKeepRuleChange(
+        ref.read(sharedPreferencesProvider),
+        manga.id,
+        picked.rule,
+        picked.count,
+      );
     });
   }
   if (!current()) return;

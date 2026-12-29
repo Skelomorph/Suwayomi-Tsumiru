@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_commit.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_download_engine.dart';
 import 'package:tsumiru/src/features/offline/data/offline_database.dart';
@@ -11,10 +12,12 @@ import 'package:tsumiru/src/features/offline/data/offline_paths.dart';
 import '../../helpers/offline_test_db.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late OfflineDatabase db;
   late IoOfflinePageStore store;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     ChapterFileLock.resetForTest();
     OfflineDownloadCoordinator.resetSharedStateForTest();
     db = testOfflineDatabase();

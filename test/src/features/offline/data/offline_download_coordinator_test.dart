@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tsumiru/src/features/account/data/account_permission.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_commit.dart';
 import 'package:tsumiru/src/features/offline/data/chapter_download_engine.dart';
@@ -17,9 +18,11 @@ import '../../../../helpers/fake_page_store.dart';
 import '../../../../helpers/offline_test_db.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late OfflineDatabase db;
   late FakePageStore store;
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     ChapterFileLock.resetForTest();
     OfflineDownloadCoordinator.resetSharedStateForTest();
     db = testOfflineDatabase();
@@ -125,44 +128,41 @@ void main() {
     },
   );
 
-  test(
-    'resume fetches only missing pages, and an incomplete chapter '
-    'publishes nothing',
-    () async {
-      await seedChapter(1, 7, 3);
-      // A previous run got page 0 down before it was killed.
-      store.seedStaged(1, {0: 3}, indices: [0, 1, 2]);
-      await coord().enqueueChapter((await db.chapterById(1))!);
-      expect(
-        (await db.chapterById(1))!.deviceState,
-        OfflineDeviceState.downloaded,
-      );
-      expect(store.pages.keys.toSet(), {'1/1', '1/2'}); // only the 2 missing
+  test('resume fetches only missing pages, and an incomplete chapter '
+      'publishes nothing', () async {
+    await seedChapter(1, 7, 3);
+    // A previous run got page 0 down before it was killed.
+    store.seedStaged(1, {0: 3}, indices: [0, 1, 2]);
+    await coord().enqueueChapter((await db.chapterById(1))!);
+    expect(
+      (await db.chapterById(1))!.deviceState,
+      OfflineDeviceState.downloaded,
+    );
+    expect(store.pages.keys.toSet(), {'1/1', '1/2'}); // only the 2 missing
 
-      await seedChapter(2, 7, 3);
-      // Cancelled once the download is under way, so pages are missing when
-      // the engine unwinds. The chapter must be absent, not a short one.
-      late OfflineDownloadCoordinator c;
-      c = coord(onFetch: () async => c.cancel(2));
-      await c.enqueueChapter((await db.chapterById(2))!);
+    await seedChapter(2, 7, 3);
+    // Cancelled once the download is under way, so pages are missing when
+    // the engine unwinds. The chapter must be absent, not a short one.
+    late OfflineDownloadCoordinator c;
+    c = coord(onFetch: () async => c.cancel(2));
+    await c.enqueueChapter((await db.chapterById(2))!);
 
-      expect(
-        (await db.chapterById(2))!.deviceState,
-        isNot(OfflineDeviceState.downloaded),
-      );
-      expect(await db.downloadedPageCount(2), 0);
-      expect(
-        store.committed,
-        isNot(contains(2)),
-        reason: 'nothing was published',
-      );
-      expect(
-        store.manifests.containsKey(2),
-        isTrue,
-        reason: 'staging survives for the resume',
-      );
-    },
-  );
+    expect(
+      (await db.chapterById(2))!.deviceState,
+      isNot(OfflineDeviceState.downloaded),
+    );
+    expect(await db.downloadedPageCount(2), 0);
+    expect(
+      store.committed,
+      isNot(contains(2)),
+      reason: 'nothing was published',
+    );
+    expect(
+      store.manifests.containsKey(2),
+      isTrue,
+      reason: 'staging survives for the resume',
+    );
+  });
 
   test('a chapter deleted mid-download is not saved', () async {
     await seedChapter(1, 7, 2);

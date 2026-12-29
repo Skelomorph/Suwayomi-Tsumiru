@@ -2,6 +2,13 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## 1.8.0-mod.2.2 — 2026-12-29
+
+### Bug Fixes
+- **Cross-device keep-rule sync**: per-series keep rules (`Keep next N unread`, `Keep all unread`, `Keep all chapters`, and off) now sync between devices; the newest edit wins. A receiving device applies the rule, fetches that series' chapter list when needed, and reconciles downloads so it keeps the same chapters (including unread-based rules) as the device that set the rule.
+- **Fresh-device cross-device downloads**: "Download missing chapters from other devices" now resolves missing chapter metadata from the server instead of silently skipping chapters that are not yet in the local offline catalogue.
+- Version bumped to `1.8.0-mod.2.2+6004`.
+
 ## 1.8.0-mod.2.1 — 2026-12-28
 
 ### Bug Fixes

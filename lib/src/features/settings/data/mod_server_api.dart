@@ -14,6 +14,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
+import '../../offline/data/keep_rule_sync.dart';
 import '../../offline/data/offline_database.dart';
 import '../../offline/data/offline_runtime_storage.dart';
 import '../../offline/data/offline_types.dart';
@@ -101,6 +102,7 @@ Future<Map<String, Object?>?> _pushDeviceState({
   try {
     final deviceId = await loadOrCreateModDeviceId(prefs);
     final deviceName = await loadOrCreateDeviceName(prefs);
+    final keepRules = await collectLocalKeepRulesForSync(prefs, runtime.db);
     final downloaded = await runtime.db.chaptersInState(
       OfflineDeviceState.downloaded,
     );
@@ -120,6 +122,7 @@ Future<Map<String, Object?>?> _pushDeviceState({
         'failedChapterIds': [for (final c in failed) c.id],
         'storageUsedBytes': usedBytes,
         'chapterCount': downloaded.length,
+        'keepRules': keepRules,
       },
     );
   } catch (_) {
@@ -164,21 +167,27 @@ Future<bool> _reportFailure({
 
 Future<Map<String, Object?>?> syncModDeviceOnLaunch(
   ProviderContainer container,
-) => _pushDeviceState(
-  base: _serverBase(
-    baseUrl: container.read(serverUrlProvider),
-    port: container.read(serverPortProvider),
-    addPort: container.read(serverPortToggleProvider) ?? false,
-  ),
-  headers: _buildHeaders(
-    container.read(authCredentialsStoreProvider).value,
-    container.read(customHttpHeadersProvider).value,
-    basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
-    basicToken: container.read(credentialsProvider).value,
-  ),
-  prefs: container.read(sharedPreferencesProvider),
-  runtime: container.read(offlineRuntimeStorageProvider),
-);
+) async {
+  final response = await _pushDeviceState(
+    base: _serverBase(
+      baseUrl: container.read(serverUrlProvider),
+      port: container.read(serverPortProvider),
+      addPort: container.read(serverPortToggleProvider) ?? false,
+    ),
+    headers: _buildHeaders(
+      container.read(authCredentialsStoreProvider).value,
+      container.read(customHttpHeadersProvider).value,
+      basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
+      basicToken: container.read(credentialsProvider).value,
+    ),
+    prefs: container.read(sharedPreferencesProvider),
+    runtime: container.read(offlineRuntimeStorageProvider),
+  );
+  if (response != null) {
+    await applyMergedKeepRules(container, response);
+  }
+  return response;
+}
 
 Future<bool> reportModFailure(
   ProviderContainer container, {

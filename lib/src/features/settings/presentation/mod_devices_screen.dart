@@ -2,11 +2,14 @@
 //
 // LOCAL MOD: devices & sync screen backed by the Suwayomi Server Mod API.
 
+import 'dart:async';
+
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../offline/data/keep_rule_sync.dart';
 import '../../offline/presentation/offline_settings_format.dart';
 import '../data/cross_device_downloads.dart';
 import '../data/mod_server_api.dart';
@@ -35,6 +38,14 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
     }
     final result = await fetchModDevices(ref);
     if (!mounted) return;
+    if (result != null) {
+      unawaited(
+        applyMergedKeepRules(
+          ProviderScope.containerOf(context, listen: false),
+          result,
+        ),
+      );
+    }
     setState(() {
       _data = result;
       _loading = false;
@@ -55,9 +66,12 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
         ).showSnackBar(SnackBar(content: Text(context.l10n.modDevicesSynced)));
       }
       final prefs = ref.read(sharedPreferencesProvider);
+      final container = ProviderScope.containerOf(context, listen: false);
+      await applyMergedKeepRules(container, result);
+      if (!mounted) return;
       if (prefs.getBool(kCrossDeviceAutoDownloadKey) == true) {
         await downloadCrossDeviceMissing(
-          ProviderScope.containerOf(context, listen: false),
+          container,
           syncResponse: result,
           context: context,
         );

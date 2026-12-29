@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../offline/data/offline_database.dart';
 import '../../offline/data/offline_download_providers.dart';
 import '../../offline/data/offline_runtime_storage.dart';
@@ -35,9 +36,47 @@ Future<int> downloadCrossDeviceMissing(
     ];
     if (ids.isEmpty) return 0;
     var started = 0;
+    var metadataProbes = 0;
+    final maxMetadataProbes = limit * 2;
     for (final id in ids) {
-      if (started >= limit) break;
-      final chapter = await runtime.db.chapterById(id);
+      if (started >= limit || metadataProbes >= maxMetadataProbes) break;
+      var chapter = await runtime.db.chapterById(id);
+      if (chapter == null) {
+        // A fresh device may not have this series' chapter list mirrored yet.
+        // Resolve just this chapter so the existing download path can queue it.
+        metadataProbes++;
+        try {
+          final dto = await container
+              .read(mangaBookRepositoryProvider)
+              .getChapter(chapterId: id);
+          if (dto == null) continue;
+          if (await runtime.db.mangaById(dto.mangaId) == null) continue;
+          if (!mangaOverridesFor(prefs, dto.mangaId).backgroundDownloads) {
+            continue;
+          }
+          await runtime.db.upsertChapterMetadata(
+            id: dto.id,
+            mangaId: dto.mangaId,
+            name: dto.name,
+            chapterIndex: dto.sourceOrder,
+            chapterNumber: dto.chapterNumber,
+            scanlator: dto.scanlator,
+            uploadDate: dto.uploadDate,
+            fetchedAt: dto.fetchedAt,
+            isRead: dto.user.isRead,
+            syncedIsRead: dto.user.isRead,
+            lastPageRead: dto.user.lastPageRead,
+            isBookmarked: dto.user.isBookmarked,
+            serverIsDownloaded: dto.user.isDownloaded,
+            pageCount: dto.pageCount,
+            updatedAt: DateTime.now(),
+            lastReadAt: dto.user.lastReadAt,
+          );
+          chapter = await runtime.db.chapterById(id);
+        } catch (_) {
+          continue;
+        }
+      }
       if (chapter == null) continue;
       if (chapter.deviceState == OfflineDeviceState.downloaded ||
           chapter.deviceState == OfflineDeviceState.queued ||

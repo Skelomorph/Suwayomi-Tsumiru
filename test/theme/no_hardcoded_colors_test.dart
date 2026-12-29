@@ -43,6 +43,8 @@ const _allowlist = <String, String>{
       'overlay over cover art',
   'lib/src/features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart':
       'the black swatch for the pure-black option',
+  'lib/src/features/local_library/presentation/local_files_screen.dart':
+      'local comic reader canvas and overlays over pages',
 };
 
 bool _isGenerated(String path) =>
