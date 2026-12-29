@@ -10,6 +10,9 @@ import 'offline_storage_location.dart';
 Future<List<OfflineStorageVolume>> listAndroidStorageVolumes() async =>
     const [];
 
+Future<({int? total, int? free})> deviceStorageInfo() async =>
+    (total: null, free: null);
+
 Future<int> totalDeviceDownloadBytesAcrossCatalogues({
   required String internalOfflineRoot,
   required OfflineDatabase activeDb,

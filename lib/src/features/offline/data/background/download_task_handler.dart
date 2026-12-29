@@ -21,12 +21,14 @@ import '../../../../utils/crash/crash_log.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/gateway_status.dart';
+import '../../../../utils/network/page_retry_after.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../auth/data/secure_credentials_provider.dart';
 import '../../../settings/data/mod_device_identity.dart';
 import '../account_storage_paths.dart';
 import '../chapter_download_engine.dart';
 import '../chapter_manifest.dart';
+import '../mod_download_power.dart';
 import '../offline_download_providers.dart' show pageImageExt;
 import '../offline_media_storage.dart';
 import '../offline_page_store_io.dart';
@@ -425,6 +427,7 @@ class DownloadTaskHandler extends TaskHandler {
     }
     _wifiOnly =
         prefs.getBool(DBKeys.downloadOnlyOverWifi.name) ?? order.wifiOnly;
+    if (await downloadPowerRestriction(prefs) != null) return false;
     final network = await Connectivity().checkConnectivity();
     return !network.contains(ConnectivityResult.none) &&
         (!_wifiOnly ||
@@ -773,6 +776,9 @@ class DownloadTaskHandler extends TaskHandler {
         throw const AccountPermissionDenied(
           Enum$UserPermission.DOWNLOAD_CHAPTERS,
         );
+      }
+      if (res.statusCode == 429) {
+        throw pageRetryAfterFromResponse(429, res.headers['retry-after']);
       }
       // Gateway failures leave work resumable rather than consuming chapter retries.
       if (isGatewayStatus(res.statusCode)) {

@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -24,13 +25,34 @@ Future<List<OfflineStorageVolume>> listAndroidStorageVolumes() async {
   try {
     final raw = await _storageChannel.invokeListMethod<dynamic>('listVolumes');
     if (raw == null) return const [];
-    return [
-      for (final item in raw)
-        ?OfflineStorageVolume.tryFromMap(item),
-    ];
+    return [for (final item in raw) ?OfflineStorageVolume.tryFromMap(item)];
   } catch (_) {
     return const [];
   }
+}
+
+/// Total/free bytes of the device volume used for downloads.
+/// Android reports volumes through `listVolumes`; iOS reports the app container
+/// volume so the distribution device card shows storage total/free too.
+Future<({int? total, int? free})> deviceStorageInfo() async {
+  if (Platform.isAndroid) {
+    final volumes = await listAndroidStorageVolumes();
+    if (volumes.isEmpty) return (total: null, free: null);
+    final volume =
+        volumes.where((v) => !v.isExternal).firstOrNull ?? volumes.first;
+    return (total: volume.totalBytes, free: volume.freeBytes);
+  }
+  if (Platform.isIOS) {
+    try {
+      final raw = await _storageChannel.invokeMapMethod<String, dynamic>(
+        'getDeviceStorage',
+      );
+      final total = (raw?['totalBytes'] as num?)?.toInt();
+      final free = (raw?['freeBytes'] as num?)?.toInt();
+      if (total != null && free != null) return (total: total, free: free);
+    } catch (_) {}
+  }
+  return (total: null, free: null);
 }
 
 Future<List<String>> _allCatalogueDirs(String internalOfflineRoot) async {
@@ -104,12 +126,10 @@ String? _buildInactiveResetSql(Database db) {
   return 'UPDATE offline_chapters SET ${assignments.join(', ')} WHERE $where';
 }
 
-bool _tableExists(Database db, String table) => db
-    .select(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-      [table],
-    )
-    .isNotEmpty;
+bool _tableExists(Database db, String table) => db.select(
+  "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+  [table],
+).isNotEmpty;
 
 Future<void> applyStorageLocationSwitch({
   required String internalOfflineRoot,

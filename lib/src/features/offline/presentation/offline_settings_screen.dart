@@ -24,6 +24,7 @@ import '../../settings/presentation/downloads/data/delete_chapters_settings_repo
 import '../../settings/search/settings_search_registry.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../data/background/catchup_settings.dart';
+import '../data/mod_download_power.dart';
 import '../data/offline_download_providers.dart';
 import '../data/offline_queue_limits.dart';
 import '../data/offline_repository.dart';
@@ -178,6 +179,28 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
                 return null;
               },
             ),
+          ),
+        ),
+        SettingsPropTile(
+          title: context.l10n.modChargingOnlyTitle,
+          subtitle: context.l10n.modChargingOnlySubtitle,
+          type: SettingsPropType.switchTile(
+            value: ref.watch(modChargingOnlyProvider),
+            onChanged: (v) async {
+              await ref.read(modChargingOnlyProvider.notifier).set(v);
+              return null;
+            },
+          ),
+        ),
+        SettingsPropTile(
+          title: context.l10n.modBatterySaverPauseTitle,
+          subtitle: context.l10n.modBatterySaverPauseSubtitle,
+          type: SettingsPropType.switchTile(
+            value: ref.watch(modBatterySaverPauseProvider),
+            onChanged: (v) async {
+              await ref.read(modBatterySaverPauseProvider.notifier).set(v);
+              return null;
+            },
           ),
         ),
         SettingsHighlightTarget(

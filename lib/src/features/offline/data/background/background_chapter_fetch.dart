@@ -17,6 +17,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/graphql/legacy_user_fields_link.dart';
 import '../../../../utils/network/gateway_status.dart';
 import '../../../../utils/network/graphql_errors.dart';
+import '../../../../utils/network/page_retry_after.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../account/data/graphql/__generated__/account.graphql.dart';
 import '../../../account/domain/account_access.dart';
@@ -347,6 +348,9 @@ ChapterDownloadEngine buildBackgroundEngine({
       throw const AccountPermissionDenied(
         Enum$UserPermission.DOWNLOAD_CHAPTERS,
       );
+    }
+    if (res.statusCode == 429) {
+      throw pageRetryAfterFromResponse(429, res.headers['retry-after']);
     }
     if (isGatewayStatus(res.statusCode)) {
       throw PageOfflineException('HTTP ${res.statusCode} on page fetch');

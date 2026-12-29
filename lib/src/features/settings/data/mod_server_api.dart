@@ -4,7 +4,6 @@
 
 import 'dart:convert';
 
-import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -13,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../constants/endpoints.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/network/retry_after.dart';
 import '../../about/presentation/about/controllers/about_controller.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
@@ -35,6 +35,7 @@ const kModLastSyncMsKey = 'mod_last_sync_ms';
 const kModServerCapabilitiesKey = 'mod_server_capabilities';
 const kModServerCapsBaseKey = 'mod_server_caps_base';
 const kModStateHashKeyPrefix = 'mod_state_hash_';
+const kModRetryAfterAtMsKey = 'mod_sync_retry_after_at_ms';
 
 const int kModSyncOff = -1;
 const int kModSyncManual = 0;
@@ -117,6 +118,7 @@ Future<Map<String, Object?>?> _requestModJson({
   required String method,
   required String path,
   Map<String, Object?>? body,
+  SharedPreferences? prefs,
 }) async {
   if (base.isEmpty) return null;
   try {
@@ -130,13 +132,30 @@ Future<Map<String, Object?>?> _requestModJson({
                     body: jsonEncode(body ?? {}),
                   ))
             .timeout(const Duration(seconds: 15));
+    if (resp.statusCode == 429 || resp.statusCode == 503) {
+      final delay =
+          parseRetryAfterDuration(resp.headers['retry-after']) ??
+          const Duration(seconds: 60);
+      final retryAt = DateTime.now().add(delay).millisecondsSinceEpoch;
+      if (prefs != null) {
+        await prefs.setInt(kModRetryAfterAtMsKey, retryAt);
+      }
+      return null;
+    }
     if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+    if (prefs != null) {
+      await prefs.remove(kModRetryAfterAtMsKey);
+    }
     final decoded = jsonDecode(resp.body);
     return decoded is Map ? decoded.cast<String, Object?>() : null;
   } catch (_) {
     return null;
   }
 }
+
+/// Parses a server Retry-After value; exposed for tests.
+Duration? parseModRetryAfter(String? header, {DateTime? now}) =>
+    parseRetryAfterDuration(header, now: now);
 
 String _stateHash({
   required List<int> downloaded,
@@ -154,10 +173,17 @@ String _stateHash({
     )
     .toString();
 
-bool _serverHasDeltaSync(SharedPreferences prefs, String base) =>
+bool _serverHasCapability(
+  SharedPreferences prefs,
+  String base,
+  String capability,
+) =>
     prefs.getString(kModServerCapsBaseKey) == base &&
-    (prefs.getStringList(kModServerCapabilitiesKey)?.contains('deltaSync') ??
+    (prefs.getStringList(kModServerCapabilitiesKey)?.contains(capability) ??
         false);
+
+bool _serverHasDeltaSync(SharedPreferences prefs, String base) =>
+    _serverHasCapability(prefs, base, 'deltaSync');
 
 Future<void> _rememberServerResponse(
   SharedPreferences prefs,
@@ -194,13 +220,12 @@ Future<void> _rememberServerResponse(
   await prefs.setInt(kModLastSyncMsKey, DateTime.now().millisecondsSinceEpoch);
 }
 
-Future<({int? total, int? free})> _storageInfoFromVolumes(
-  List<OfflineStorageVolume> volumes,
-) async {
-  if (volumes.isEmpty) return (total: null, free: null);
-  final volume =
-      volumes.where((v) => !v.isExternal).firstOrNull ?? volumes.first;
-  return (total: volume.totalBytes, free: volume.freeBytes);
+Future<({int? total, int? free})> _deviceStorageInfo() async {
+  try {
+    return await deviceStorageInfo();
+  } catch (_) {
+    return (total: null, free: null);
+  }
 }
 
 Future<Map<String, Object?>?> _pushDeviceState({
@@ -217,7 +242,17 @@ Future<Map<String, Object?>?> _pushDeviceState({
   try {
     final deviceId = await loadOrCreateModDeviceId(prefs);
     final deviceName = await loadOrCreateDeviceName(prefs);
-    final keepRules = await collectLocalKeepRulesForSync(prefs, runtime.db);
+    final keepRulesRaw = await collectLocalKeepRulesForSync(prefs, runtime.db);
+    final supportsRuleRevisions = _serverHasCapability(
+      prefs,
+      base,
+      'keepRuleRevisions',
+    );
+    final keepRules = supportsRuleRevisions
+        ? keepRulesRaw
+        : [
+            for (final rule in keepRulesRaw) {...rule}..remove('revision'),
+          ];
     final downloadedRows = await runtime.db.chaptersInState(
       OfflineDeviceState.downloaded,
     );
@@ -238,10 +273,13 @@ Future<Map<String, Object?>?> _pushDeviceState({
     for (final c in downloadedRows) {
       usedBytes += c.bytes.toInt();
     }
+    final lastError = failedRows.isEmpty
+        ? null
+        : failedRows.first.failureReason?.trim();
     final stateHash = _stateHash(
       downloaded: downloadedIds,
       failed: failedIds,
-      keepRules: keepRules,
+      keepRules: keepRulesRaw,
     );
     final lastHash = prefs.getString('$kModStateHashKeyPrefix$deviceId');
     final canHeartbeat =
@@ -276,6 +314,7 @@ Future<Map<String, Object?>?> _pushDeviceState({
       'storageTotalBytes': ?storageTotalBytes,
       'storageFreeBytes': ?storageFreeBytes,
       'chapterCount': downloadedRows.length,
+      'lastError': ?lastError,
     };
     final requestHeaders = {
       ...headers,
@@ -288,6 +327,7 @@ Future<Map<String, Object?>?> _pushDeviceState({
       method: 'POST',
       path: '/devices/$deviceId/sync',
       body: payload,
+      prefs: prefs,
     );
     if (response != null) {
       await _rememberServerResponse(prefs, base, deviceId, stateHash, response);
@@ -324,6 +364,7 @@ Future<bool> _reportFailure({
         'message': message,
         'retry': retry,
       },
+      prefs: prefs,
     );
     return result?['retryScheduled'] == true;
   } catch (_) {
@@ -345,12 +386,7 @@ Future<Map<String, Object?>?> syncModDeviceForContainer(
   try {
     progress = container.read(offlineDownloadProgressProvider);
   } catch (_) {}
-  var storage = (total: null as int?, free: null as int?);
-  try {
-    storage = await _storageInfoFromVolumes(
-      await container.read(androidStorageVolumesProvider.future),
-    );
-  } catch (_) {}
+  final storage = await _deviceStorageInfo();
   final base = _serverBase(
     baseUrl: container.read(serverUrlProvider),
     port: container.read(serverPortProvider),
@@ -446,12 +482,7 @@ Future<Map<String, Object?>?> syncModDeviceNow(WidgetRef ref) async {
   try {
     progress = ref.read(offlineDownloadProgressProvider);
   } catch (_) {}
-  var storage = (total: null as int?, free: null as int?);
-  try {
-    storage = await _storageInfoFromVolumes(
-      await ref.read(androidStorageVolumesProvider.future),
-    );
-  } catch (_) {}
+  final storage = await _deviceStorageInfo();
   final base = _serverBase(
     baseUrl: ref.read(serverUrlProvider),
     port: ref.read(serverPortProvider),
@@ -490,6 +521,7 @@ Future<Map<String, Object?>?> fetchModDevices(WidgetRef ref) => _requestModJson(
   ),
   method: 'GET',
   path: '/devices',
+  prefs: ref.read(sharedPreferencesProvider),
 );
 
 /// Fetch known devices + compatibility info from a container (periodic UI refresh).
@@ -509,7 +541,35 @@ Future<Map<String, Object?>?> fetchModDevicesForContainer(
   ),
   method: 'GET',
   path: '/devices',
+  prefs: container.read(sharedPreferencesProvider),
 );
+
+/// Rename a device record on the server mod API.
+Future<Map<String, Object?>?> renameModDevice(
+  ProviderContainer container,
+  String deviceId,
+  String name,
+) async {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return null;
+  return _requestModJson(
+    base: _serverBase(
+      baseUrl: container.read(serverUrlProvider),
+      port: container.read(serverPortProvider),
+      addPort: container.read(serverPortToggleProvider) ?? false,
+    ),
+    headers: _buildHeaders(
+      container.read(authCredentialsStoreProvider).value,
+      container.read(customHttpHeadersProvider).value,
+      basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
+      basicToken: container.read(credentialsProvider).value,
+    ),
+    method: 'POST',
+    path: '/devices/${Uri.encodeComponent(deviceId)}/rename',
+    body: {'name': trimmed},
+    prefs: container.read(sharedPreferencesProvider),
+  );
+}
 
 /// Remove a device record from the server mod state.
 Future<Map<String, Object?>?> deleteModDevice(

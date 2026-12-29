@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../offline/data/mod_download_power.dart';
 import 'cross_device_downloads.dart';
 import 'mod_server_api.dart';
 
@@ -28,6 +29,7 @@ class ModSyncScheduler {
   bool _busy = false;
   bool _disposed = false;
   int _failures = 0;
+  Duration? _nextDelayOverride;
 
   void start() {
     _lifecycle = AppLifecycleListener(
@@ -72,7 +74,8 @@ class ModSyncScheduler {
     final delay = immediate
         ? Duration.zero
         : Duration(seconds: _delaySeconds(frequency));
-    _timer = Timer(delay, _tick);
+    _timer = Timer(_nextDelayOverride ?? delay, _tick);
+    _nextDelayOverride = null;
   }
 
   int _delaySeconds(int frequency) {
@@ -90,12 +93,28 @@ class ModSyncScheduler {
     }
     _busy = true;
     try {
+      final prefs = _container.read(sharedPreferencesProvider);
+      final retryAt = prefs.getInt(kModRetryAfterAtMsKey) ?? 0;
+      final retryWaitMs = retryAt - DateTime.now().millisecondsSinceEpoch;
+      if (retryWaitMs > 0) {
+        // Honor the server's Retry-After instead of burning sync attempts.
+        _nextDelayOverride = Duration(
+          milliseconds: retryWaitMs.clamp(1000, 3600000),
+        );
+        return;
+      }
+      final restriction = await automaticSyncRestriction(prefs);
+      if (restriction != null) {
+        // Wi-Fi / charging / battery-saver policy: wait for the next cadence
+        // check without counting a failure or firing network requests.
+        return;
+      }
       final response = await syncModDeviceForContainer(_container);
       if (response == null) {
         _failures = math.min(_failures + 1, 5);
       } else {
         _failures = 0;
-        final prefs = _container.read(sharedPreferencesProvider);
+        await prefs.remove(kModRetryAfterAtMsKey);
         if (prefs.getBool(kCrossDeviceAutoDownloadKey) == true) {
           await downloadCrossDeviceMissing(_container, syncResponse: response);
         }

@@ -25,6 +25,7 @@ import '../../../utils/logger/logger.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/network/gateway_status.dart';
 import '../../../utils/network/graphql_errors.dart';
+import '../../../utils/network/page_retry_after.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../account/data/account_permission.dart';
@@ -1454,6 +1455,9 @@ Future<PageBytes> fetchOfflinePageBytes(
   }
   if (res.statusCode == 401) {
     throw const PageAuthException();
+  }
+  if (res.statusCode == 429) {
+    throw pageRetryAfterFromResponse(429, res.headers['retry-after']);
   }
   if (isGatewayStatus(res.statusCode)) {
     throw PageOfflineException('HTTP ${res.statusCode} on page fetch');

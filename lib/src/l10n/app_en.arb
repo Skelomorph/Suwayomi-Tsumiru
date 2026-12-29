@@ -5100,6 +5100,7 @@
   "modDevicesSynced": "Device synced",
   "modDevicesUnavailable": "Server mod API not available. Connect to the Suwayomi Server Mod fork to see devices.",
   "modDevicesEmpty": "No devices reported yet.",
+  "modDevicesNoMatch": "No devices match these filters.",
   "modDevicesMergedDownloaded": "Downloaded across devices",
   "modDevicesMergedFailed": "Failed across devices",
   "modDevicesDownloadedLabel": "Downloaded",
@@ -5128,6 +5129,59 @@
   "modSyncRemoveDeviceBody": "Remove this device's sync record from the server? Local downloads are not deleted.",
   "modSyncCompatibilityKeepRules": "Keep-rule sync supported",
   "modSyncCompatibilityLegacy": "Update server mod for full sync features",
+  "modSyncWifiOnlyTitle": "Sync only on Wi-Fi",
+  "modSyncWifiOnlySubtitle": "Skip automatic device sync on mobile data (manual Sync now still works)",
+  "modSyncWifiOnlyPaused": "Automatic sync paused: waiting for Wi-Fi",
+  "modChargingOnlyTitle": "Download only while charging",
+  "modChargingOnlySubtitle": "Pause on-device downloads and automatic sync until this device is charging",
+  "modChargingOnlyPaused": "Paused: waiting for charging",
+  "modBatterySaverPauseTitle": "Pause on battery saver",
+  "modBatterySaverPauseSubtitle": "Pause downloads and automatic sync while battery saver is on",
+  "modBatterySaverPaused": "Paused by battery saver",
+  "modDevicesRename": "Rename device",
+  "modDevicesRenameTitle": "Rename device",
+  "modDevicesRenameHint": "Device name",
+  "modDevicesRenameFailed": "Could not rename device",
+  "modDevicesRenamed": "Device renamed",
+  "modDevicesRetryFailed": "Retry failed on this device",
+  "modDevicesRetryFailedNone": "No failed chapters on this device",
+  "modDevicesRetryFailedCount": "Retried {count} failed chapters",
+  "@modDevicesRetryFailedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "modDevicesFilterAll": "All",
+  "modDevicesFilterOnline": "Online",
+  "modDevicesFilterOffline": "Offline",
+  "modDevicesFilterDevicesHint": "Filter devices by name",
+  "modDevicesSeriesFilter": "Series filter",
+  "modDevicesAllSeries": "All series",
+  "modDevicesThisSeries": "This series: {downloaded} downloaded · {failed} failed",
+  "@modDevicesThisSeries": {
+    "placeholders": {
+      "downloaded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "modSyncLastError": "Last error",
+  "modDevicesSyncProgress": "Syncing this device…",
+  "modDevicesAutoSyncPaused": "Automatic sync paused: {reason}",
+  "@modDevicesAutoSyncPaused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationDownloadsPausedCharging": "Waiting for charging.",
+  "notificationDownloadsPausedBatterySaver": "Paused by battery saver.",
   "modPinSaveFailed": "Could not save the PIN to secure storage. App lock was not changed.",
   "modQueueLimitReached": "Download queue is full. Raise or clear the max queued chapters limit.",
   "modPinStorageUnavailable": "Secure storage is unavailable. Retry, or use biometrics if enabled.",

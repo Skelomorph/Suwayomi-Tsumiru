@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import '../../../utils/network/page_retry_after.dart';
 import '../../account/data/account_permission.dart';
 import 'offline_media_storage.dart';
 import 'offline_page_store.dart';
@@ -183,6 +184,14 @@ class ChapterDownloadEngine {
         if (isCancelled()) return const _PageCancelled();
         // Offline work remains resumable; retrying cannot help until connectivity changes.
         return _PageOffline(e.reason);
+      } on PageRetryAfterException catch (e) {
+        if (isCancelled()) return const _PageCancelled();
+        if (attempt >= maxAttempts) return _PageError(e);
+        // Honor the server's Retry-After, but never wait less than our own backoff.
+        final delay = e.retryAfter > backoff(attempt)
+            ? e.retryAfter
+            : backoff(attempt);
+        await Future<void>.delayed(delay);
       } on PageAuthException {
         if (isCancelled()) return const _PageCancelled();
         if (!refreshedForAuth) {
@@ -195,7 +204,8 @@ class ChapterDownloadEngine {
       } catch (e) {
         if (isCancelled()) return const _PageCancelled();
         if (attempt >= maxAttempts) return _PageError(e);
-        await Future.delayed(backoff(attempt));
+        final delay = backoff(attempt);
+        await Future<void>.delayed(delay);
       }
     }
     return const _PageError('exhausted retries');

@@ -32,6 +32,41 @@ final class ScreenSecurityPlugin: NSObject, FlutterPlugin {
   }
 }
 
+final class StoragePlugin: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "tsumiru/storage",
+      binaryMessenger: registrar.messenger()
+    )
+    registrar.addMethodCallDelegate(StoragePlugin(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "getDeviceStorage" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    do {
+      let home = URL(fileURLWithPath: NSHomeDirectory())
+      let values = try home.resourceValues(forKeys: [
+        .volumeTotalCapacityKey,
+        .volumeAvailableCapacityForImportantUsageKey,
+        .volumeAvailableCapacityKey,
+      ])
+      let total = Int64(values.volumeTotalCapacity ?? 0)
+      let free = values.volumeAvailableCapacityForImportantUsage
+        ?? Int64(values.volumeAvailableCapacity ?? 0)
+      result([
+        "totalBytes": total,
+        "freeBytes": free,
+        "usedBytes": max(0, total - free),
+      ])
+    } catch {
+      result(FlutterError(code: "STORAGE_UNAVAILABLE", message: error.localizedDescription, details: nil))
+    }
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var privacyOverlay: UIVisualEffectView?
@@ -107,6 +142,9 @@ final class ScreenSecurityPlugin: NSObject, FlutterPlugin {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ScreenSecurityPlugin") {
       ScreenSecurityPlugin.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "StoragePlugin") {
+      StoragePlugin.register(with: registrar)
     }
   }
 }

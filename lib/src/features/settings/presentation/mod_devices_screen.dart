@@ -6,15 +6,22 @@ import 'dart:async';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../offline/data/keep_rule_sync.dart';
+import '../../offline/data/mod_download_power.dart';
+import '../../offline/data/offline_database.dart';
+import '../../offline/data/offline_download_providers.dart';
+import '../../offline/data/offline_runtime_storage.dart';
+import '../../offline/data/offline_settings_providers.dart';
 import '../../offline/presentation/offline_settings_format.dart';
 import '../data/cross_device_downloads.dart';
 import '../data/mod_server_api.dart';
 import '../data/mod_sync_scheduler.dart';
+import 'backup/data/local_backup_service.dart';
 
 class ModDevicesScreen extends ConsumerStatefulWidget {
   const ModDevicesScreen({super.key});
@@ -30,6 +37,13 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
   Timer? _refreshTimer;
   int _frequency = kDefaultModSyncSeconds;
   int? _lastSentMs;
+  String? _localDeviceId;
+  String _localDeviceName = '';
+  String _deviceFilter = 'all';
+  String _deviceQuery = '';
+  int? _seriesFilter;
+  List<({int id, String title})> _seriesOptions = const [];
+  Map<int, int> _chapterMangaIds = const {};
 
   @override
   void initState() {
@@ -37,8 +51,54 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
     final prefs = ref.read(sharedPreferencesProvider);
     _frequency = prefs.getInt(kModSyncFrequencyKey) ?? kDefaultModSyncSeconds;
     _lastSentMs = prefs.getInt(kModLastSyncMsKey);
+    _loadLocalDevice(prefs);
     _scheduleAutoRefresh();
     _refresh();
+  }
+
+  Future<void> _loadLocalDevice(SharedPreferences prefs) async {
+    final id = await loadOrCreateModDeviceId(prefs);
+    final name = await loadOrCreateDeviceName(prefs);
+    if (!mounted) return;
+    setState(() {
+      _localDeviceId = id;
+      _localDeviceName = name;
+    });
+  }
+
+  Future<void> _loadSeriesOptions() async {
+    final runtime = ref.read(offlineRuntimeStorageProvider);
+    if (runtime == null) return;
+    try {
+      final rows = await runtime.db.select(runtime.db.offlineChapters).get();
+      final chapterMap = <int, int>{
+        for (final row in rows)
+          if (row.mangaId > 0) row.id: row.mangaId,
+      };
+      final mangaIds = {
+        for (final row in rows)
+          if (row.mangaId > 0 &&
+              (row.deviceState == OfflineDeviceState.downloaded ||
+                  row.deviceState == OfflineDeviceState.queued ||
+                  row.deviceState == OfflineDeviceState.downloading ||
+                  row.deviceState == OfflineDeviceState.error))
+            row.mangaId,
+      };
+      final mangas = await runtime.db.libraryManga();
+      final options = [
+        for (final m in mangas)
+          if (mangaIds.contains(m.id)) (id: m.id, title: m.title),
+      ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      if (!mounted) return;
+      setState(() {
+        _chapterMangaIds = chapterMap;
+        _seriesOptions = options;
+        if (_seriesFilter != null &&
+            !options.any((o) => o.id == _seriesFilter)) {
+          _seriesFilter = null;
+        }
+      });
+    } catch (_) {}
   }
 
   @override
@@ -77,6 +137,7 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
           .read(sharedPreferencesProvider)
           .getInt(kModLastSyncMsKey);
     });
+    unawaited(_loadSeriesOptions());
   }
 
   Future<void> _syncNow() async {
@@ -171,6 +232,129 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
     if (result != null) setState(() => _data = result);
   }
 
+  Future<void> _renameDevice(Map<dynamic, dynamic> device) async {
+    final id = device['deviceId']?.toString();
+    if (id == null || id.isEmpty) return;
+    final isLocal = id == _localDeviceId;
+    final l10n = context.l10n;
+    final controller = TextEditingController(
+      text: device['name']?.toString() ?? '',
+    );
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.modDevicesRenameTitle),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 100,
+          decoration: InputDecoration(hintText: l10n.modDevicesRenameHint),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted) return;
+    final trimmed = name?.trim() ?? '';
+    if (trimmed.isEmpty) return;
+    if (isLocal) {
+      await ref
+          .read(sharedPreferencesProvider)
+          .setString(kModDeviceNameKey, trimmed);
+      if (!mounted) return;
+      setState(() => _localDeviceName = trimmed);
+      await _syncNow();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l10n.modDevicesRenamed)));
+      }
+      return;
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    final result = await renameModDevice(container, id, trimmed);
+    if (!mounted) return;
+    if (result != null) {
+      setState(() => _data = result);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.modDevicesRenamed)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.modDevicesRenameFailed)),
+      );
+    }
+  }
+
+  Future<void> _retryFailedOnThisDevice() async {
+    final l10n = context.l10n;
+    final count = await retryAllFailedChapters(ref);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          count > 0
+              ? l10n.modDevicesRetryFailedCount(count)
+              : l10n.modDevicesRetryFailedNone,
+        ),
+      ),
+    );
+    if (count > 0) await _syncNow();
+  }
+
+  bool _deviceMatchesFilters(Map d) {
+    final online = d['online'] == true;
+    if (_deviceFilter == 'online' && !online) return false;
+    if (_deviceFilter == 'offline' && online) return false;
+    final name = (d['name']?.toString() ?? '').toLowerCase();
+    if (_deviceQuery.isNotEmpty && !name.contains(_deviceQuery.toLowerCase())) {
+      return false;
+    }
+    final seriesId = _seriesFilter;
+    if (seriesId != null) {
+      final contains =
+          [
+            'downloadedChapterIds',
+            'failedChapterIds',
+            'queuedChapterIds',
+            'downloadingChapterIds',
+          ].any((key) {
+            final list = d[key];
+            return list is List &&
+                list.any(
+                  (id) => id is num && _chapterMangaIds[id.toInt()] == seriesId,
+                );
+          });
+      if (!contains) return false;
+    }
+    return true;
+  }
+
+  ({int downloaded, int failed}) _seriesCountsForDevice(Map d, int seriesId) {
+    int count(String key) {
+      final list = d[key];
+      if (list is! List) return 0;
+      return list
+          .where((id) => id is num && _chapterMangaIds[id.toInt()] == seriesId)
+          .length;
+    }
+
+    return (
+      downloaded: count('downloadedChapterIds'),
+      failed: count('failedChapterIds'),
+    );
+  }
+
   int _countList(Map<String, Object?> data, String key) {
     final list = data[key];
     return list is List ? list.length : 0;
@@ -218,7 +402,8 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final data = _data;
-    final devices = (data?['devices'] as List?)?.cast<Map>() ?? const [];
+    final allDevices = (data?['devices'] as List?)?.cast<Map>() ?? const [];
+    final devices = allDevices.where(_deviceMatchesFilters).toList();
     final compatibility = _compatibilityText(data, l10n);
     final message = data != null && compatibility == null
         ? null
@@ -247,7 +432,11 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
                         ListTile(
                           leading: const Icon(Icons.sync),
                           title: Text(l10n.modDevicesSyncNow),
-                          subtitle: Text(l10n.modDevicesSubtitle),
+                          subtitle: Text(
+                            _syncing
+                                ? l10n.modDevicesSyncProgress
+                                : l10n.modDevicesSubtitle,
+                          ),
                           trailing: _syncing
                               ? const SizedBox(
                                   width: 20,
@@ -259,6 +448,11 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
                               : const Icon(Icons.chevron_right),
                           onTap: _syncing ? null : _syncNow,
                         ),
+                        if (_syncing)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: LinearProgressIndicator(),
+                          ),
                         ListTile(
                           leading: const Icon(Icons.schedule),
                           title: Text(l10n.modSyncFrequencyTitle),
@@ -300,6 +494,49 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
                             title: Text(l10n.modSyncCompatibility),
                             subtitle: Text(message),
                           ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.wifi),
+                          title: Text(l10n.downloadOverWifiOnly),
+                          value: ref.watch(offlineWifiOnlyProvider) ?? true,
+                          onChanged: (v) async {
+                            ref
+                                .read(offlineWifiOnlyProvider.notifier)
+                                .update(v);
+                          },
+                        ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.sync_alt),
+                          title: Text(l10n.modSyncWifiOnlyTitle),
+                          subtitle: Text(l10n.modSyncWifiOnlySubtitle),
+                          value: ref.watch(modSyncWifiOnlyProvider),
+                          onChanged: (v) async {
+                            await ref
+                                .read(modSyncWifiOnlyProvider.notifier)
+                                .set(v);
+                          },
+                        ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.battery_charging_full),
+                          title: Text(l10n.modChargingOnlyTitle),
+                          subtitle: Text(l10n.modChargingOnlySubtitle),
+                          value: ref.watch(modChargingOnlyProvider),
+                          onChanged: (v) async {
+                            await ref
+                                .read(modChargingOnlyProvider.notifier)
+                                .set(v);
+                          },
+                        ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.battery_saver),
+                          title: Text(l10n.modBatterySaverPauseTitle),
+                          subtitle: Text(l10n.modBatterySaverPauseSubtitle),
+                          value: ref.watch(modBatterySaverPauseProvider),
+                          onChanged: (v) async {
+                            await ref
+                                .read(modBatterySaverPauseProvider.notifier)
+                                .set(v);
+                          },
+                        ),
                         SwitchListTile(
                           secondary: const Icon(Icons.download_for_offline),
                           title: Text(l10n.modCrossDeviceAutoTitle),
@@ -346,11 +583,106 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          for (final entry in [
+                            ('all', l10n.modDevicesFilterAll),
+                            ('online', l10n.modDevicesFilterOnline),
+                            ('offline', l10n.modDevicesFilterOffline),
+                          ])
+                            ChoiceChip(
+                              label: Text(entry.$2),
+                              selected: _deviceFilter == entry.$1,
+                              onSelected: (_) =>
+                                  setState(() => _deviceFilter = entry.$1),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                      child: TextField(
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: l10n.modDevicesFilterDevicesHint,
+                          border: const OutlineInputBorder(),
+                        ),
+                        onChanged: (value) =>
+                            setState(() => _deviceQuery = value.trim()),
+                      ),
+                    ),
+                    if (_seriesOptions.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n.modDevicesSeriesFilter,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ),
+                            DropdownButton<int?>(
+                              value: _seriesFilter,
+                              underline: const SizedBox.shrink(),
+                              items: [
+                                DropdownMenuItem<int?>(
+                                  value: null,
+                                  child: Text(l10n.modDevicesAllSeries),
+                                ),
+                                for (final option in _seriesOptions)
+                                  DropdownMenuItem<int?>(
+                                    value: option.id,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 190,
+                                      ),
+                                      child: Text(
+                                        option.title,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (value) =>
+                                  setState(() => _seriesFilter = value),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_localDeviceName.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'This device: $_localDeviceName',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: _syncing
+                                  ? null
+                                  : _retryFailedOnThisDevice,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: Text(l10n.modDevicesRetryFailed),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (devices.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          l10n.modDevicesEmpty,
+                          allDevices.isEmpty
+                              ? l10n.modDevicesEmpty
+                              : l10n.modDevicesNoMatch,
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -401,18 +733,34 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
                                 '${l10n.modDevicesStorageUsed}: '
                                     '${formatBytes((d['storageUsedBytes'] as num).toInt())}'
                                     '${d['storageFreeBytes'] is num ? ' · ${l10n.modSyncFreeSpace}: ${formatBytes((d['storageFreeBytes'] as num).toInt())}' : ''}',
+                              if (d['lastError'] != null &&
+                                  d['lastError'].toString().isNotEmpty)
+                                '${l10n.modSyncLastError}: ${d['lastError']}',
                               if (d['clientVersion'] != null)
                                 'Client: ${d['clientVersion']}',
                               if (d['updatedAt'] != null &&
                                   d['updatedAt'] != '')
                                 '${l10n.modSyncLastSent}: ${d['updatedAt']}',
+                              if (_seriesFilter != null)
+                                l10n.modDevicesThisSeries(
+                                  _seriesCountsForDevice(
+                                    d,
+                                    _seriesFilter!,
+                                  ).downloaded,
+                                  _seriesCountsForDevice(
+                                    d,
+                                    _seriesFilter!,
+                                  ).failed,
+                                ),
                             ].join('\n'),
                           ),
                           isThreeLine: true,
                           trailing: PopupMenuButton<String>(
                             tooltip: l10n.modSyncRemoveDevice,
                             onSelected: (value) {
-                              if (value == 'remove') {
+                              if (value == 'rename') {
+                                _renameDevice(d);
+                              } else if (value == 'remove') {
                                 final id = d['deviceId']?.toString();
                                 if (id != null && id.isNotEmpty) {
                                   _removeDevice(id);
@@ -420,6 +768,10 @@ class _ModDevicesScreenState extends ConsumerState<ModDevicesScreen> {
                               }
                             },
                             itemBuilder: (context) => [
+                              PopupMenuItem<String>(
+                                value: 'rename',
+                                child: Text(l10n.modDevicesRename),
+                              ),
                               PopupMenuItem<String>(
                                 value: 'remove',
                                 child: Text(l10n.modSyncRemoveDevice),

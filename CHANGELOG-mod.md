@@ -2,6 +2,23 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## 1.8.0-mod.4.0 - 2026-12-29
+
+### New Features
+- **Devices & sync filters + actions**: filter devices by All/Online/Offline, search by device name, filter by locally known series (with per-device downloaded/failed counts for that series), one-tap **Retry failed on this device**, last-error display, visible Sync-now progress, and **Rename device** (renames this device locally and pushes it on sync; renames other devices through the server mod API).
+- **Download/sync power policy**: optional **Sync only on Wi-Fi**, **Download only while charging**, and **Pause on battery saver** switches in Devices & sync (charging/battery-saver also in Offline settings). Automatic sync, foreground downloads, the Android foreground worker, and restarts honor these policies; manual Sync now still works.
+- **iOS storage total/free** is now reported to the server (native `tsumiru/storage` channel) so distribution/device cards show total/free on iPad as well as Android.
+- **Keep-rule revisions**: keep-rule edits carry a persisted Lamport-style revision; newer revisions win over clock skew, including `off` tombstones, while legacy servers keep timestamp ordering. Revision fields are only sent to servers advertising `keepRuleRevisions`.
+- **Retry-After / 429 handling**: page downloads honor HTTP `Retry-After` on 429 with bounded backoff, and mod sync stores 429/503 `Retry-After` values so the periodic scheduler waits instead of hammering; gateway 503s still park downloads resumably.
+- Version bumped to `1.8.0-mod.4.0+6006`.
+
+### Compatibility
+| Client mod | Server mod | Behavior |
+| --- | --- | --- |
+| 4.0 (API 2) | 3.0 (API 2) | Full: compatibility block, heartbeat/delta, progress, keep-rule revisions, device rename, distribution route/metrics, iOS+Android storage |
+| 4.0 (API 2) | 2.1 / 2 (API 2) | Full sync/delta/heartbeat; keep-rule revisions, rename, and archive metrics gracefully unavailable |
+| 4.0 (API 2) | 1.1 | Devices/keep-rule sync via legacy `mergedKeepRules`; newer features disabled safely |
+| 4.0 (API 2) | 1.0 / stock | Devices-only legacy or quiet unavailable; app stays usable |
 ## 1.8.0-mod.3.0 — 2026-12-29
 
 ### New Features

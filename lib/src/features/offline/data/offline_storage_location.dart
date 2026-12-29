@@ -76,6 +76,15 @@ final androidStorageVolumesProvider =
       return platform.listAndroidStorageVolumes();
     });
 
+/// Cross-platform storage total/free for the download volume (Android + iOS).
+Future<({int? total, int? free})> deviceStorageInfo() async {
+  try {
+    return await platform.deviceStorageInfo();
+  } catch (_) {
+    return (total: null, free: null);
+  }
+}
+
 final offlineMediaStateProvider = Provider<OfflineMediaState>((ref) {
   final storage = ref.watch(offlineRuntimeStorageProvider);
   if (storage == null) {

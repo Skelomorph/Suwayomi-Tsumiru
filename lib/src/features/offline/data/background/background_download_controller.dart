@@ -34,6 +34,7 @@ import '../../../settings/presentation/server/widget/client/server_url_tile/serv
 import '../../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../account_storage_paths.dart';
 import '../chapter_commit.dart';
+import '../mod_download_power.dart';
 import '../offline_database.dart';
 import '../offline_download_progress.dart';
 import '../offline_download_stall.dart';
@@ -123,6 +124,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   int _restrictionEpoch = 0;
   Future<void> _notificationTail = Future.value();
   StreamSubscription<List<OfflineChapter>>? _pendingSub;
+  StreamSubscription<Object?>? _powerSub;
+  bool _powerChangesWired = false;
 
   bool get _blocked =>
       _retryBlocked ??= _ref.read(offlineDownloadsStalledProvider) != null;
@@ -188,6 +191,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           'storage_missing' => l10n.notificationDownloadsPausedStorageMissing,
           'storage_full' => l10n.notificationDownloadsPausedStorageFull,
           'storage_readonly' => l10n.notificationDownloadsPausedStorageReadOnly,
+          'charging' => l10n.notificationDownloadsPausedCharging,
+          'battery_saver' => l10n.notificationDownloadsPausedBatterySaver,
           _ => l10n.notificationDownloadsPausedService,
         },
         silent: silent,
@@ -227,6 +232,13 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       return true;
     }
     _scheduleWindowBoundary(prefs);
+    final powerReason = await downloadPowerRestriction(prefs);
+    if (epoch != _restrictionEpoch) return true;
+    if (powerReason != null) {
+      _ref.read(offlineDownloadRestrictionProvider.notifier).set(powerReason);
+      await _publishStall(powerReason);
+      return true;
+    }
     final connected = connections.any((r) => r != ConnectivityResult.none);
     final unmetered =
         connections.contains(ConnectivityResult.wifi) ||
@@ -386,7 +398,39 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     _ref.listen(serverUnreachableProvider, (_, _) {
       unawaited(_refreshRestriction());
     });
+    if (!_powerChangesWired) {
+      _powerChangesWired = true;
+      _ref.listen(modChargingOnlyProvider, (_, _) => _onPowerPolicyChanged());
+      _ref.listen(
+        modBatterySaverPauseProvider,
+        (_, _) => _onPowerPolicyChanged(),
+      );
+      try {
+        _powerSub ??= devicePowerChangeStream().listen(
+          (_) => _onPowerPolicyChanged(),
+        );
+      } catch (_) {}
+    }
     _connSub ??= _connectivityChanges.listen(_onConnectivityChanged);
+  }
+
+  void _onPowerPolicyChanged() {
+    if (!_isAndroid() || _disposed || !_ref.read(offlineEnabledProvider)) {
+      return;
+    }
+    unawaited(() async {
+      if (_isPaused()) return;
+      if ((await _pendingChapters()).isEmpty) return;
+      await _refreshRestriction();
+      if (_isPaused() || _suppressRestarts) return;
+      final restricted = _ref.read(offlineDownloadRestrictionProvider) != null;
+      if (restricted) {
+        if (await _gateway.isRunningService) await _gateway.stop();
+        return;
+      }
+      _retrySooner();
+      await ensureServiceRunning();
+    }());
   }
 
   void _bindStorage() {
@@ -491,6 +535,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     unawaited(_pendingSub?.cancel());
     _parkTimer?.cancel();
     _windowTimer?.cancel();
+    unawaited(_powerSub?.cancel());
     // Non-Android registration never touched WidgetsBinding; disposal must not require it either.
     if (!_isAndroid()) return;
     WidgetsBinding.instance.removeObserver(this);
@@ -547,12 +592,16 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         }
         _yieldedService = false;
       }
-      if (restricted &&
-          _ref.read(offlineDownloadRestrictionProvider) == 'schedule') {
-        if (running) {
+      if (restricted) {
+        final reason = _ref.read(offlineDownloadRestrictionProvider);
+        if (running &&
+            (reason == 'schedule' ||
+                reason == 'charging' ||
+                reason == 'battery_saver')) {
           await _gateway.stop();
+          return;
         }
-        return;
+        if (reason == 'schedule') return;
       }
       if (running) {
         await _restoreActiveAttempt();

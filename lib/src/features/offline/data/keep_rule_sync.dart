@@ -15,6 +15,7 @@ import 'offline_database.dart';
 import 'offline_runtime_storage.dart';
 
 const kKeepRuleSyncStateKey = 'mod_keep_rules_sync_v1';
+const kKeepRuleClockKey = 'mod_keep_rule_clock_v1';
 
 class KeepRuleSyncEntry {
   const KeepRuleSyncEntry({
@@ -22,6 +23,7 @@ class KeepRuleSyncEntry {
     required this.rule,
     required this.count,
     required this.updatedAt,
+    this.revision = 0,
   });
 
   final int mangaId;
@@ -29,22 +31,43 @@ class KeepRuleSyncEntry {
   final int count;
   final int updatedAt;
 
+  /// Lamport-style revision: incremented on every local edit and advanced to
+  /// the highest revision observed from the server. Newer revisions win even
+  /// when device clocks disagree; legacy servers without revision support fall
+  /// back to [updatedAt].
+  final int revision;
+
   Map<String, Object?> toPayload() => {
     'mangaId': mangaId,
     'rule': rule.name,
     'keepUnreadCount': count,
     'updatedAt': updatedAt,
+    'revision': revision,
   };
 
   Map<String, Object?> toStorage() => {
     'rule': rule.name,
     'count': count,
     'updatedAt': updatedAt,
+    'revision': revision,
   };
 }
 
 int _nextTimestamp(int previous) =>
     math.max(DateTime.now().millisecondsSinceEpoch, previous + 1);
+
+int _nextRevision(SharedPreferences prefs, int previousRevision) {
+  final clock = math.max(
+    prefs.getInt(kKeepRuleClockKey) ?? 0,
+    previousRevision,
+  );
+  return clock + 1;
+}
+
+Future<void> _rememberRevision(SharedPreferences prefs, int revision) async {
+  final clock = prefs.getInt(kKeepRuleClockKey) ?? 0;
+  if (revision > clock) await prefs.setInt(kKeepRuleClockKey, revision);
+}
 
 Map<int, KeepRuleSyncEntry> readKeepRuleSyncState(SharedPreferences prefs) {
   final raw = prefs.getString(kKeepRuleSyncStateKey);
@@ -62,11 +85,16 @@ Map<int, KeepRuleSyncEntry> readKeepRuleSyncState(SharedPreferences prefs) {
       final updatedAt = (value['updatedAt'] as num?)?.toInt();
       if (rule == null || updatedAt == null) continue;
       final count = ((value['count'] as num?)?.toInt() ?? 3).clamp(1, 1000);
+      final revision = ((value['revision'] as num?)?.toInt() ?? 0).clamp(
+        0,
+        1 << 52,
+      );
       result[mangaId] = KeepRuleSyncEntry(
         mangaId: mangaId,
         rule: rule,
         count: count,
         updatedAt: updatedAt,
+        revision: revision,
       );
     }
     return result;
@@ -86,6 +114,37 @@ Future<void> _writeKeepRuleSyncState(
   }),
 );
 
+/// Compares a merged server keep rule against the local entry.
+///
+/// New servers advertise `keepRuleRevisions`: revision wins even when device
+/// clocks disagree, with `updatedAt` only breaking equal-revision ties. Legacy
+/// servers without revisions keep the original timestamp ordering.
+bool isNewerServerKeepRule({
+  required bool supportsRevisions,
+  required int serverRevision,
+  required int serverUpdatedAt,
+  required OfflineKeepRule serverRule,
+  required KeepRuleSyncEntry? local,
+}) {
+  if (supportsRevisions) {
+    final localRevision = local?.revision ?? 0;
+    if (serverRevision != localRevision) {
+      return serverRevision > localRevision;
+    }
+    if (local == null) return true;
+    if (serverUpdatedAt != local.updatedAt) {
+      return serverUpdatedAt > local.updatedAt;
+    }
+    return serverRule != OfflineKeepRule.off &&
+        local.rule == OfflineKeepRule.off;
+  }
+  if (local == null) return true;
+  if (serverUpdatedAt != local.updatedAt) {
+    return serverUpdatedAt > local.updatedAt;
+  }
+  return serverRule != OfflineKeepRule.off && local.rule == OfflineKeepRule.off;
+}
+
 /// Records a local rule edit so the next sync publishes it to other devices.
 Future<void> recordKeepRuleChange(
   SharedPreferences prefs,
@@ -94,14 +153,17 @@ Future<void> recordKeepRuleChange(
   int count,
 ) async {
   final entries = readKeepRuleSyncState(prefs);
-  final previous = entries[mangaId]?.updatedAt ?? 0;
+  final previous = entries[mangaId];
+  final revision = _nextRevision(prefs, previous?.revision ?? 0);
   entries[mangaId] = KeepRuleSyncEntry(
     mangaId: mangaId,
     rule: rule,
     count: count.clamp(1, 1000),
-    updatedAt: _nextTimestamp(previous),
+    updatedAt: _nextTimestamp(previous?.updatedAt ?? 0),
+    revision: revision,
   );
   await _writeKeepRuleSyncState(prefs, entries);
+  await _rememberRevision(prefs, revision);
 }
 
 /// Seeds metadata for rules that predate cross-device sync and returns the
@@ -117,12 +179,15 @@ Future<List<Map<String, Object?>>> collectLocalKeepRulesForSync(
     final current = entries[manga.id];
     if (manga.keepRule == OfflineKeepRule.off) {
       if (current != null && current.rule != OfflineKeepRule.off) {
+        final revision = _nextRevision(prefs, current.revision);
         entries[manga.id] = KeepRuleSyncEntry(
           mangaId: manga.id,
           rule: OfflineKeepRule.off,
           count: manga.keepUnreadCount,
           updatedAt: _nextTimestamp(current.updatedAt),
+          revision: revision,
         );
+        await _rememberRevision(prefs, revision);
         dirty = true;
       }
       continue;
@@ -130,12 +195,15 @@ Future<List<Map<String, Object?>>> collectLocalKeepRulesForSync(
     if (current == null ||
         current.rule != manga.keepRule ||
         current.count != manga.keepUnreadCount) {
+      final revision = _nextRevision(prefs, current?.revision ?? 0);
       entries[manga.id] = KeepRuleSyncEntry(
         mangaId: manga.id,
         rule: manga.keepRule,
         count: manga.keepUnreadCount,
         updatedAt: _nextTimestamp(current?.updatedAt ?? 0),
+        revision: revision,
       );
+      await _rememberRevision(prefs, revision);
       dirty = true;
     }
   }
@@ -169,6 +237,15 @@ Future<Set<int>> applyMergedKeepRules(
   final rules = OfflineKeepRule.values.asNameMap();
   final changed = <int>{};
   var dirty = false;
+  var supportsRevisions = false;
+  if (serverMod is Map) {
+    final caps = serverMod['capabilities'];
+    if (caps is List) {
+      supportsRevisions = caps
+          .map((c) => c.toString())
+          .contains('keepRuleRevisions');
+    }
+  }
   for (final raw in merged) {
     if (raw is! Map) continue;
     final mangaId = (raw['mangaId'] as num?)?.toInt();
@@ -181,8 +258,20 @@ Future<Set<int>> applyMergedKeepRules(
       1,
       1000,
     );
+    final serverRevision = ((raw['revision'] as num?)?.toInt() ?? 0).clamp(
+      0,
+      1 << 52,
+    );
     final local = entries[mangaId];
-    if (local != null && local.updatedAt >= updatedAt) continue;
+    if (!isNewerServerKeepRule(
+      supportsRevisions: supportsRevisions,
+      serverRevision: serverRevision,
+      serverUpdatedAt: updatedAt,
+      serverRule: rule,
+      local: local,
+    )) {
+      continue;
+    }
     // Wait for the library mirror before applying; a later sync retries.
     final manga = await runtime.db.mangaById(mangaId);
     if (manga == null) continue;
@@ -191,7 +280,9 @@ Future<Set<int>> applyMergedKeepRules(
       rule: rule,
       count: count,
       updatedAt: updatedAt,
+      revision: serverRevision > 0 ? serverRevision : (local?.revision ?? 0),
     );
+    if (serverRevision > 0) await _rememberRevision(prefs, serverRevision);
     dirty = true;
     if (manga.keepRule != rule || manga.keepUnreadCount != count) {
       await runtime.db.setKeepRule(mangaId, rule, count);
