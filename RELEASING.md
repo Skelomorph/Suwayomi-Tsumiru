@@ -70,7 +70,53 @@ Verify both `Info.plist` values: `CFBundleIdentifier`, `CFBundleDisplayName` (`T
 4. Optional smoke installs: `adb install -r tsumiru-mod-sidebyside.apk` on the connected Android
    devices; install IPAs on iPad through SideStore/AltStore.
 
-## 3. Publish to GitHub
+## 3. Pre-release test gate (mandatory before publishing)
+
+Do not push a release tag or publish assets until this gate passes for the exact commit being released.
+
+### Automated checks
+- [ ] `flutter gen-l10n` and `dart run build_runner build --delete-conflicting-outputs` succeed.
+- [ ] `flutter analyze` has no new errors/warnings (only the known pre-existing test info allowed).
+- [ ] `flutter test` passes on the macOS build VM.
+- [ ] Both APKs and both IPAs build successfully with the release version/build number.
+
+### Android emulator check (tablet/expanded and compact)
+1. Ensure hardware acceleration is available (on 3900x, AEHD driver; `emulator -accel-check` must report usable).
+2. Create/boot a tablet AVD (e.g. Nexus 10 / Medium Tablet, 2560x1600 @ 320dpi = 1280dp expanded layout):
+   ```bash
+   avdmanager create avd -n TestTablet -k "system-images;android-36;google_apis;x86_64" -d "Nexus 10" --force
+   emulator -avd TestTablet -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+   adb wait-for-device
+   adb -s emulator-5554 install -r <release-apk>
+   ```
+3. Launch the app, complete/skip onboarding, open **More → Settings**.
+4. Verify the expanded/two-pane Settings sidebar includes **Security & privacy**, **Local files**, and **Devices & sync** (all recently added mod screens must be reachable in both compact and wide layouts).
+5. Open **Devices & sync** and verify:
+   - **Sync this device now**
+   - **Download chapters saved on other devices** toggle
+   - **Download missing chapters from other devices**
+   - no clipped/overflowing text on tablet width.
+6. Capture screenshots with `adb exec-out screencap -p > emu.png` or `adb shell screencap -p /sdcard/x.png && adb pull /sdcard/x.png`.
+7. If time allows, repeat on a phone/compact AVD to confirm the compact Settings list still shows the mod entries.
+
+### iPad / iOS manual verification (user-assisted when laptop screenshot tools lack DDI)
+1. Build both unsigned IPAs; verify `CFBundleIdentifier` (`com.suwayomi.tachideskSorayomi` / `.mod`), `CFBundleShortVersionString`, `CFBundleVersion`, and display name `Tsumiru Mod` with `plutil`.
+2. Install both IPAs on the user's iPad via iLoader over USB (SideStore Stable updated/refreshed as needed).
+3. Ask the user to take iPad screenshots (Top button + Home button on iPad Pro 12.9 2nd gen; leave the iPad unlocked and plugged in):
+   - [ ] **Settings sidebar (wide layout)** — confirm **Security & privacy** under App and **Local files**, **Devices & sync** under Library.
+   - [ ] **Devices & sync page** — confirm sync button, cross-device toggle, manual download button, and rendered device stats.
+   - [ ] **Security & privacy** page — app lock/hide-recents controls render.
+   - [ ] **Local files** page — empty state or file list + Add local files.
+   - [ ] **Backup and restore** — scheduled backups / WebDAV section.
+4. Pull the screenshots over MTP (Windows):
+   - Keep iPad unlocked + connected; copy newest `DCIM/2026xx__/IMG_*.PNG` via Shell COM MTP (`Shell.Application.Namespace(17)`) or ask the user to send them.
+   - `idevicescreenshot` only works if the matching Developer Disk Image is mounted (iOS 16 needs a legacy DDI); otherwise use MTP.
+5. Inspect the screenshots for missing entries, clipped/overflowing text, or wrong app version; fix, bump the version/build number, rebuild, and re-run this gate before publishing.
+
+### Release test record
+Fill in before tagging: `version/tag`, `commit`, `analyze`, `flutter test`, `emulator screenshots`, `iPad screenshots`, `APK/IPA SHA256`, `tester/date`.
+
+## 4. Publish to GitHub
 
 1. Commit on `mod-tweaks` and push:
    ```bash
@@ -100,7 +146,7 @@ Verify both `Info.plist` values: `CFBundleIdentifier`, `CFBundleDisplayName` (`T
    ```
    Never publish local test-keystore APKs as the official release when CI signing is available.
 
-## 4. Post-release checks
+## 5. Post-release checks
 - Confirm latest release assets/changelog on GitHub.
 - Update Y copies (`README.md`, `CHANGELOG-mod.md`, artifacts) and verify hashes.
 - Communicate changes and installation notes (same-ID vs side-by-side, unsigned IPAs require
