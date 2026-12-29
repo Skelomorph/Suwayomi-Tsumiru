@@ -14,9 +14,6 @@ on:
       - .github/scripts/apksigner-common.sh
       - .github/scripts/sign-fdroid-apks.sh
       - .github/workflows/fdroid-check.yml
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
 
 concurrency:

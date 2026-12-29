@@ -8,9 +8,6 @@ on:
       - linux/**
       - flatpak/**
       - .github/workflows/flathub-check.yml
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
 
 permissions:
