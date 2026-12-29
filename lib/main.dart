@@ -60,6 +60,7 @@ import 'src/features/settings/data/cross_device_downloads.dart';
 import 'src/features/settings/data/grid_cover_preference_migration.dart';
 import 'src/features/settings/data/long_strip_padding_preference_migration.dart';
 import 'src/features/settings/data/mod_server_api.dart';
+import 'src/features/settings/data/mod_sync_scheduler.dart';
 import 'src/features/settings/data/reader_animation_preference_migration.dart';
 import 'src/features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import 'src/features/settings/presentation/backup/data/local_backup_service.dart';
@@ -555,6 +556,7 @@ Future<void> _startApp() async {
       }
       startup = nextStartup;
       activeContainer = next;
+      activeModSyncScheduler?.updateContainer(next);
       sessionWasLocalServer = localServer.enabled;
       sessionLocalDataDir = localServer.customDataDir;
       next
@@ -596,6 +598,7 @@ Future<void> _startApp() async {
     await retained.read(offlineRuntimeStorageProvider.notifier).whenIdle();
     if (!current() || activeContainer != retained) return;
     retained.invalidate(backgroundDownloadControllerProvider);
+    activeModSyncScheduler?.updateContainer(retained);
     startup = AccountSessionStartup(retained);
     if (!localServer.enabled || localServer.state.isRunning) {
       await startup.start();
@@ -637,6 +640,7 @@ Future<void> _startApp() async {
           AppErrorApp(message: redactTokens('$error'), logPath: _crashLogPath),
     ),
   );
+  startModSyncScheduler(container);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     _appRendered = true;
     _logBoot('first frame');

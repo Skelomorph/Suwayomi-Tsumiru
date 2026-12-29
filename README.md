@@ -38,7 +38,7 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 
 | Tracking | Value |
 | --- | --- |
-| Fork release | `v1.8.0-mod.2.2` (app version `1.8.0-mod.2.2+6004`) |
+| Fork release | `v1.8.0-mod.3.0` (app version `1.8.0-mod.3.0+6005`) |
 | Upstream baseline | `Suwayomi/Suwayomi-Tsumiru` `main` @ `df7f9ca5` (2026-12-27) |
 | Fork docs updated | 2026-12-29 |
 | Changelog | [CHANGELOG-mod.md](CHANGELOG-mod.md) |
@@ -51,7 +51,7 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 - **Queue scheduling limits** (Settings → Downloads): max queued chapters and a background download time window (stops active downloads when the window closes and resumes at the next window).
 - **Local files** (Settings → Local files): add and read CBZ/ZIP comics (lazy per-page decompression) and PDF files stored on the device.
 - **Install notes & server-fork link** in About.
-- **Server Mod integration**: launch-time device sync (downloaded/failed chapters, per-series keep rules + storage usage) to the paired Suwayomi Server Mod API, failure reporting with server-side retry, and a Settings → Devices & sync screen showing each device's storage/download state plus merged cross-device state. Keep rules set on one device propagate to other synced devices and are fetched/reconciled automatically. Optional "Download chapters saved on other devices" queues missing chapters automatically (up to 25 per sync, respecting per-series background-download opt-outs), with a manual button on Devices & sync.
+- **Server Mod integration**: launch/manual/periodic device sync (downloaded/failed/queued/downloading chapters, current progress, per-series keep rules, storage usage/free, client version, state-hash delta heartbeat) to the paired Suwayomi Server Mod API, failure reporting with server-side retry, and a Settings → Devices & sync screen showing each device's online/storage/progress state, server compatibility summary, configurable sync frequency (manual/30s/60s/5m), auto-refresh, device removal, and merged cross-device state. Keep rules set on one device propagate to other synced devices and are fetched/reconciled automatically. Optional "Download chapters saved on other devices" queues missing chapters automatically (up to 25 per sync, respecting per-series background-download opt-outs), with a manual button on Devices & sync. Default local transfer queue cap is 50 chapters (configurable).
 - **Queue-friendly retries**: chapters waiting on the server download queue stay queued/resumable instead of becoming Failed; background retry budgets no longer create false terminal errors.
 - **Retry All** buttons on the series page and On Device screens.
 - **Force clear download locks** (Settings → Advanced) without deleting anything.

@@ -23,6 +23,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/gateway_status.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../auth/data/secure_credentials_provider.dart';
+import '../../../settings/data/mod_device_identity.dart';
 import '../account_storage_paths.dart';
 import '../chapter_download_engine.dart';
 import '../chapter_manifest.dart';
@@ -85,6 +86,8 @@ class DownloadTaskHandler extends TaskHandler {
   var _stopping = false;
   Future<void>? _drainFuture;
   Timer? _yieldTimer;
+  Timer? _modHeartbeatTimer;
+  int _lastModHeartbeatMs = 0;
   bool _ownsLock = false;
   Future<void>? _controlCheck;
   DateTime? _lastControlRefresh;
@@ -138,7 +141,9 @@ class DownloadTaskHandler extends TaskHandler {
     _paths = resolveOfflinePaths(order.baseDir);
     _store = IoOfflinePageStore(_paths);
     _log = BackgroundCompletionLog(File('${order.baseDir}/.bg_completion.log'));
-    if (!resolveOfflineMediaState(offlineControlRoot(order.baseDir)).available) {
+    if (!resolveOfflineMediaState(
+      offlineControlRoot(order.baseDir),
+    ).available) {
       _sendEvent({'kind': 'parked', 'reason': 'storage_missing'});
       await FlutterForegroundTask.stopService();
       return;
@@ -222,6 +227,7 @@ class DownloadTaskHandler extends TaskHandler {
         () => _controlCheck = null,
       );
     });
+    _startModHeartbeat();
     _drainFuture = _verifyAndDrain(order);
     try {
       await _drainFuture;
@@ -231,6 +237,66 @@ class DownloadTaskHandler extends TaskHandler {
       await FlutterForegroundTask.stopService();
     } finally {
       _yieldTimer?.cancel();
+      _modHeartbeatTimer?.cancel();
+    }
+  }
+
+  /// LOCAL MOD: keep the server's device record alive while the Android
+  /// foreground download worker is running with the app backgrounded/locked.
+  void _startModHeartbeat() {
+    _modHeartbeatTimer?.cancel();
+    _lastModHeartbeatMs = DateTime.now().millisecondsSinceEpoch;
+    _modHeartbeatTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _sendModHeartbeat(),
+    );
+  }
+
+  Future<void> _sendModHeartbeat() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final frequency = prefs.getInt('mod_sync_frequency_seconds') ?? 60;
+      if (frequency <= 0) return;
+      // Heartbeat-only syncs omit chapter lists; only send them to servers that
+      // advertised deltaSync so legacy servers never receive an empty-list replace.
+      if (prefs.getString('mod_server_caps_base') != _serverBase ||
+          !(prefs
+                  .getStringList('mod_server_capabilities')
+                  ?.contains('deltaSync') ??
+              false)) {
+        return;
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (nowMs - _lastModHeartbeatMs < frequency * 1000) return;
+      _lastModHeartbeatMs = nowMs;
+      final deviceId = await loadOrCreateModDeviceId(prefs);
+      final deviceName =
+          prefs.getString('mod_device_name')?.trim().isNotEmpty == true
+          ? prefs.getString('mod_device_name')!.trim()
+          : 'Device';
+      final headers = <String, String>{'Content-Type': 'application/json'};
+      applyBackgroundAuthHeaders(headers, _record);
+      headers['X-Tsumiru-Device-Id'] = deviceId;
+      headers['X-Tsumiru-Device-Name'] = deviceName;
+      final active = _inFlight;
+      final progress = active != null && _total > 0
+          ? (_done / _total).clamp(0.0, 1.0)
+          : null;
+      await _http
+          .post(
+            Uri.parse('$_serverBase/api/v1/mod/devices/$deviceId/sync'),
+            headers: headers,
+            body: jsonEncode({
+              'name': deviceName,
+              'queuedChapterIds': _queue.toList(),
+              'downloadingChapterIds': [?active],
+              'currentChapterId': ?active,
+              'currentProgress': ?progress,
+            }),
+          )
+          .timeout(_httpTimeout);
+    } catch (_) {
+      // Optional mod API; older servers or transient errors are ignored.
     }
   }
 
@@ -307,6 +373,7 @@ class DownloadTaskHandler extends TaskHandler {
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
     _stopping = true;
     _yieldTimer?.cancel();
+    _modHeartbeatTimer?.cancel();
     _http.close();
     if (_ownsLock) {
       try {
@@ -330,7 +397,9 @@ class DownloadTaskHandler extends TaskHandler {
     BackgroundWorkOrder order, {
     bool admission = false,
   }) async {
-    if (!resolveOfflineMediaState(offlineControlRoot(order.baseDir)).available) {
+    if (!resolveOfflineMediaState(
+      offlineControlRoot(order.baseDir),
+    ).available) {
       return false;
     }
     final prefs = await SharedPreferences.getInstance();
@@ -388,7 +457,6 @@ class DownloadTaskHandler extends TaskHandler {
     _ownsLock = false;
     await _lock?.release();
   }
-
 
   Future<void> _drain() async {
     while (!_stopping && !_paused) {
@@ -588,7 +656,6 @@ class DownloadTaskHandler extends TaskHandler {
     );
   }
 
-
   Future<void> _recordPermissionDenied(int chapterId) async {
     final order = _order!;
     final catalogId = order.catalogServerId;
@@ -755,7 +822,6 @@ class DownloadTaskHandler extends TaskHandler {
     applyIsolateCustomHeaders(headers, _record.extraHeaders);
     return (fetchUrl, headers);
   }
-
 
   TokenBroker _buildBroker() => TokenBroker(
     expectedIdentity: _order!.auth,

@@ -3,8 +3,9 @@
 // LOCAL MOD: client API for the Suwayomi Server Mod REST endpoints.
 
 import 'dart:convert';
-import 'dart:math';
 
+import 'package:collection/collection.dart';
+import 'package:crypto/crypto.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,26 +13,71 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../constants/endpoints.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../about/presentation/about/controllers/about_controller.dart';
 import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../offline/data/keep_rule_sync.dart';
 import '../../offline/data/offline_database.dart';
+import '../../offline/data/offline_download_progress.dart';
 import '../../offline/data/offline_runtime_storage.dart';
+import '../../offline/data/offline_storage_location.dart';
 import '../../offline/data/offline_types.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import '../presentation/backup/data/local_backup_service.dart';
+import 'mod_device_identity.dart';
 
-const kModDeviceIdKey = 'mod_device_id';
+export 'mod_device_identity.dart';
 
-Future<String> loadOrCreateModDeviceId(SharedPreferences prefs) async {
-  final saved = prefs.getString(kModDeviceIdKey);
-  if (saved != null && saved.length >= 8) return saved;
-  final rng = Random.secure();
-  final id = List.generate(16, (_) => rng.nextInt(16).toRadixString(16)).join();
-  await prefs.setString(kModDeviceIdKey, id);
-  return id;
+const kModSyncFrequencyKey = 'mod_sync_frequency_seconds';
+const kModLastSyncMsKey = 'mod_last_sync_ms';
+const kModServerCapabilitiesKey = 'mod_server_capabilities';
+const kModServerCapsBaseKey = 'mod_server_caps_base';
+const kModStateHashKeyPrefix = 'mod_state_hash_';
+
+const int kModSyncOff = -1;
+const int kModSyncManual = 0;
+const int kModSync30s = 30;
+const int kModSync60s = 60;
+const int kModSync5m = 300;
+const int kDefaultModSyncSeconds = kModSync60s;
+
+class ModServerInfo {
+  const ModServerInfo({
+    required this.version,
+    required this.serverVersion,
+    required this.apiVersion,
+    required this.capabilities,
+  });
+
+  final String version;
+  final String serverVersion;
+  final int apiVersion;
+  final List<String> capabilities;
+
+  bool supports(String capability) => capabilities.contains(capability);
+
+  static ModServerInfo? fromResponse(Map<String, Object?>? response) {
+    final raw = response?['serverMod'];
+    if (raw is! Map) return null;
+    final caps = raw['capabilities'];
+    return ModServerInfo(
+      version: raw['version']?.toString() ?? 'unknown',
+      serverVersion: raw['serverVersion']?.toString() ?? 'unknown',
+      apiVersion: (raw['apiVersion'] as num?)?.toInt() ?? 1,
+      capabilities: caps is List
+          ? [for (final c in caps) c.toString()]
+          : const [],
+    );
+  }
+}
+
+bool modServerSupportsKeepRules(Map<String, Object?>? response) {
+  final info = ModServerInfo.fromResponse(response);
+  if (info != null) return info.supports('keepRules');
+  // Legacy server mods (before serverMod) may still return mergedKeepRules.
+  return response?.containsKey('mergedKeepRules') == true;
 }
 
 String _serverBase({
@@ -92,39 +138,161 @@ Future<Map<String, Object?>?> _requestModJson({
   }
 }
 
+String _stateHash({
+  required List<int> downloaded,
+  required List<int> failed,
+  required List<Map<String, Object?>> keepRules,
+}) => sha256
+    .convert(
+      utf8.encode(
+        jsonEncode({
+          'downloaded': downloaded,
+          'failed': failed,
+          'keepRules': keepRules,
+        }),
+      ),
+    )
+    .toString();
+
+bool _serverHasDeltaSync(SharedPreferences prefs, String base) =>
+    prefs.getString(kModServerCapsBaseKey) == base &&
+    (prefs.getStringList(kModServerCapabilitiesKey)?.contains('deltaSync') ??
+        false);
+
+Future<void> _rememberServerResponse(
+  SharedPreferences prefs,
+  String base,
+  String deviceId,
+  String? sentStateHash,
+  Map<String, Object?> response,
+) async {
+  final info = ModServerInfo.fromResponse(response);
+  if (info != null) {
+    await prefs.setString(kModServerCapsBaseKey, base);
+    await prefs.setStringList(kModServerCapabilitiesKey, info.capabilities);
+  } else {
+    await prefs.remove(kModServerCapsBaseKey);
+    await prefs.remove(kModServerCapabilitiesKey);
+  }
+  if (sentStateHash != null) {
+    final devices = response['devices'];
+    String? serverHash;
+    if (devices is List) {
+      for (final raw in devices) {
+        if (raw is Map && raw['deviceId']?.toString() == deviceId) {
+          serverHash = raw['stateHash']?.toString();
+          break;
+        }
+      }
+    }
+    if (serverHash == sentStateHash) {
+      await prefs.setString('$kModStateHashKeyPrefix$deviceId', sentStateHash);
+    } else {
+      await prefs.remove('$kModStateHashKeyPrefix$deviceId');
+    }
+  }
+  await prefs.setInt(kModLastSyncMsKey, DateTime.now().millisecondsSinceEpoch);
+}
+
+Future<({int? total, int? free})> _storageInfoFromVolumes(
+  List<OfflineStorageVolume> volumes,
+) async {
+  if (volumes.isEmpty) return (total: null, free: null);
+  final volume =
+      volumes.where((v) => !v.isExternal).firstOrNull ?? volumes.first;
+  return (total: volume.totalBytes, free: volume.freeBytes);
+}
+
 Future<Map<String, Object?>?> _pushDeviceState({
   required String base,
   required Map<String, String> headers,
   required SharedPreferences prefs,
   required OfflineStorage? runtime,
+  required String clientVersion,
+  Map<int, ChapterDownloadProgress>? progress,
+  int? storageTotalBytes,
+  int? storageFreeBytes,
 }) async {
   if (runtime == null) return null;
   try {
     final deviceId = await loadOrCreateModDeviceId(prefs);
     final deviceName = await loadOrCreateDeviceName(prefs);
     final keepRules = await collectLocalKeepRulesForSync(prefs, runtime.db);
-    final downloaded = await runtime.db.chaptersInState(
+    final downloadedRows = await runtime.db.chaptersInState(
       OfflineDeviceState.downloaded,
     );
-    final failed = await runtime.db.chaptersInState(OfflineDeviceState.error);
+    final failedRows = await runtime.db.chaptersInState(
+      OfflineDeviceState.error,
+    );
+    final queuedRows = await runtime.db.chaptersInState(
+      OfflineDeviceState.queued,
+    );
+    final downloadingRows = await runtime.db.chaptersInState(
+      OfflineDeviceState.downloading,
+    );
+    final downloadedIds = [for (final c in downloadedRows) c.id]..sort();
+    final failedIds = [for (final c in failedRows) c.id]..sort();
+    final queuedIds = [for (final c in queuedRows) c.id]..sort();
+    final downloadingIds = [for (final c in downloadingRows) c.id]..sort();
     var usedBytes = 0;
-    for (final c in downloaded) {
+    for (final c in downloadedRows) {
       usedBytes += c.bytes.toInt();
     }
-    return await _requestModJson(
+    final stateHash = _stateHash(
+      downloaded: downloadedIds,
+      failed: failedIds,
+      keepRules: keepRules,
+    );
+    final lastHash = prefs.getString('$kModStateHashKeyPrefix$deviceId');
+    final canHeartbeat =
+        _serverHasDeltaSync(prefs, base) && lastHash == stateHash;
+    final active = downloadingRows.isNotEmpty
+        ? downloadingRows.first
+        : (queuedRows.isNotEmpty ? queuedRows.first : null);
+    double? currentProgress;
+    if (active != null && progress != null) {
+      final p = progress[active.id];
+      if (p != null && p.total > 0) {
+        currentProgress = (p.done / p.total).clamp(0.0, 1.0);
+      }
+    }
+    final payload = <String, Object?>{
+      'name': deviceName,
+      'stateHash': stateHash,
+      'clientVersion': clientVersion,
+      'keepRules': keepRules,
+      if (!canHeartbeat) ...{
+        'downloadedChapterIds': downloadedIds,
+        'failedChapterIds': failedIds,
+      },
+      'queuedChapterIds': queuedIds,
+      'downloadingChapterIds': downloadingIds,
+      if (active != null) ...{
+        'currentChapterId': active.id,
+        'currentChapterName': active.name,
+        'currentProgress': ?currentProgress,
+      },
+      'storageUsedBytes': usedBytes,
+      'storageTotalBytes': ?storageTotalBytes,
+      'storageFreeBytes': ?storageFreeBytes,
+      'chapterCount': downloadedRows.length,
+    };
+    final requestHeaders = {
+      ...headers,
+      'X-Tsumiru-Device-Id': deviceId,
+      'X-Tsumiru-Device-Name': deviceName,
+    };
+    final response = await _requestModJson(
       base: base,
-      headers: headers,
+      headers: requestHeaders,
       method: 'POST',
       path: '/devices/$deviceId/sync',
-      body: {
-        'name': deviceName,
-        'downloadedChapterIds': [for (final c in downloaded) c.id],
-        'failedChapterIds': [for (final c in failed) c.id],
-        'storageUsedBytes': usedBytes,
-        'chapterCount': downloaded.length,
-        'keepRules': keepRules,
-      },
+      body: payload,
     );
+    if (response != null) {
+      await _rememberServerResponse(prefs, base, deviceId, stateHash, response);
+    }
+    return response;
   } catch (_) {
     // Server mod endpoints are optional; older servers simply do not answer.
     return null;
@@ -163,31 +331,55 @@ Future<bool> _reportFailure({
   }
 }
 
-// ---- ProviderContainer entry points (app startup) ----
+// ---- ProviderContainer entry points (app startup / periodic sync) ----
 
-Future<Map<String, Object?>?> syncModDeviceOnLaunch(
-  ProviderContainer container,
-) async {
+Future<Map<String, Object?>?> syncModDeviceForContainer(
+  ProviderContainer container, {
+  bool allowWhenOff = false,
+}) async {
+  final prefs = container.read(sharedPreferencesProvider);
+  final frequency =
+      prefs.getInt(kModSyncFrequencyKey) ?? kDefaultModSyncSeconds;
+  if (!allowWhenOff && frequency == kModSyncOff) return null;
+  Map<int, ChapterDownloadProgress>? progress;
+  try {
+    progress = container.read(offlineDownloadProgressProvider);
+  } catch (_) {}
+  var storage = (total: null as int?, free: null as int?);
+  try {
+    storage = await _storageInfoFromVolumes(
+      await container.read(androidStorageVolumesProvider.future),
+    );
+  } catch (_) {}
+  final base = _serverBase(
+    baseUrl: container.read(serverUrlProvider),
+    port: container.read(serverPortProvider),
+    addPort: container.read(serverPortToggleProvider) ?? false,
+  );
   final response = await _pushDeviceState(
-    base: _serverBase(
-      baseUrl: container.read(serverUrlProvider),
-      port: container.read(serverPortProvider),
-      addPort: container.read(serverPortToggleProvider) ?? false,
-    ),
+    base: base,
     headers: _buildHeaders(
       container.read(authCredentialsStoreProvider).value,
       container.read(customHttpHeadersProvider).value,
       basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
       basicToken: container.read(credentialsProvider).value,
     ),
-    prefs: container.read(sharedPreferencesProvider),
+    prefs: prefs,
     runtime: container.read(offlineRuntimeStorageProvider),
+    clientVersion: container.read(packageInfoProvider).version,
+    progress: progress,
+    storageTotalBytes: storage.total,
+    storageFreeBytes: storage.free,
   );
   if (response != null) {
     await applyMergedKeepRules(container, response);
   }
   return response;
 }
+
+Future<Map<String, Object?>?> syncModDeviceOnLaunch(
+  ProviderContainer container,
+) => syncModDeviceForContainer(container);
 
 Future<bool> reportModFailure(
   ProviderContainer container, {
@@ -248,22 +440,40 @@ Future<bool> reportModFailureFromRef(
 // ---- WidgetRef entry points (Devices & sync screen) ----
 
 /// User-triggered sync from the Devices & sync screen; returns null if unavailable.
-Future<Map<String, Object?>?> syncModDeviceNow(WidgetRef ref) =>
-    _pushDeviceState(
-      base: _serverBase(
-        baseUrl: ref.read(serverUrlProvider),
-        port: ref.read(serverPortProvider),
-        addPort: ref.read(serverPortToggleProvider) ?? false,
-      ),
-      headers: _buildHeaders(
-        ref.read(authCredentialsStoreProvider).value,
-        ref.read(customHttpHeadersProvider).value,
-        basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
-        basicToken: ref.read(credentialsProvider).value,
-      ),
-      prefs: ref.read(sharedPreferencesProvider),
-      runtime: ref.read(offlineRuntimeStorageProvider),
+Future<Map<String, Object?>?> syncModDeviceNow(WidgetRef ref) async {
+  final prefs = ref.read(sharedPreferencesProvider);
+  Map<int, ChapterDownloadProgress>? progress;
+  try {
+    progress = ref.read(offlineDownloadProgressProvider);
+  } catch (_) {}
+  var storage = (total: null as int?, free: null as int?);
+  try {
+    storage = await _storageInfoFromVolumes(
+      await ref.read(androidStorageVolumesProvider.future),
     );
+  } catch (_) {}
+  final base = _serverBase(
+    baseUrl: ref.read(serverUrlProvider),
+    port: ref.read(serverPortProvider),
+    addPort: ref.read(serverPortToggleProvider) ?? false,
+  );
+  final response = await _pushDeviceState(
+    base: base,
+    headers: _buildHeaders(
+      ref.read(authCredentialsStoreProvider).value,
+      ref.read(customHttpHeadersProvider).value,
+      basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
+      basicToken: ref.read(credentialsProvider).value,
+    ),
+    prefs: prefs,
+    runtime: ref.read(offlineRuntimeStorageProvider),
+    clientVersion: ref.read(packageInfoProvider).version,
+    progress: progress,
+    storageTotalBytes: storage.total,
+    storageFreeBytes: storage.free,
+  );
+  return response;
+}
 
 /// Fetch known devices + merged chapter state from the server mod API.
 Future<Map<String, Object?>?> fetchModDevices(WidgetRef ref) => _requestModJson(
@@ -281,3 +491,56 @@ Future<Map<String, Object?>?> fetchModDevices(WidgetRef ref) => _requestModJson(
   method: 'GET',
   path: '/devices',
 );
+
+/// Fetch known devices + compatibility info from a container (periodic UI refresh).
+Future<Map<String, Object?>?> fetchModDevicesForContainer(
+  ProviderContainer container,
+) => _requestModJson(
+  base: _serverBase(
+    baseUrl: container.read(serverUrlProvider),
+    port: container.read(serverPortProvider),
+    addPort: container.read(serverPortToggleProvider) ?? false,
+  ),
+  headers: _buildHeaders(
+    container.read(authCredentialsStoreProvider).value,
+    container.read(customHttpHeadersProvider).value,
+    basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
+    basicToken: container.read(credentialsProvider).value,
+  ),
+  method: 'GET',
+  path: '/devices',
+);
+
+/// Remove a device record from the server mod state.
+Future<Map<String, Object?>?> deleteModDevice(
+  ProviderContainer container,
+  String deviceId,
+) async {
+  final base = _serverBase(
+    baseUrl: container.read(serverUrlProvider),
+    port: container.read(serverPortProvider),
+    addPort: container.read(serverPortToggleProvider) ?? false,
+  );
+  if (base.isEmpty) return null;
+  try {
+    final uri = Uri.parse(
+      '$base/api/v1/mod/devices/${Uri.encodeComponent(deviceId)}',
+    );
+    final resp = await http
+        .delete(
+          uri,
+          headers: _buildHeaders(
+            container.read(authCredentialsStoreProvider).value,
+            container.read(customHttpHeadersProvider).value,
+            basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
+            basicToken: container.read(credentialsProvider).value,
+          ),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+    final decoded = jsonDecode(resp.body);
+    return decoded is Map ? decoded.cast<String, Object?>() : null;
+  } catch (_) {
+    return null;
+  }
+}

@@ -1,6 +1,6 @@
 # Tsumiru Mod Release Workflow
 
-Last updated: 2026-12-29 (for fork release `v1.8.0-mod.2.2`).
+Last updated: 2026-12-29 (for fork release `v1.8.0-mod.3.0`).
 
 Follow this checklist for every Tsumiru Mod release. Update the README **Fork tracking** table
 (fork release, upstream baseline, docs updated date) and the `CHANGELOG-mod.md` heading date on
@@ -118,7 +118,9 @@ Do not push a release tag or publish assets until this gate passes for the exact
 - [ ] Version/build number strictly increased (`versionCode`/`CFBundleVersion`); package IDs (`io.github.aaronbamblett.tsumiru`, `.mod`) and bundle IDs (`com.suwayomi.tachideskSorayomi`, `.mod`) unchanged for their respective variants; side-by-side IDs never reused for same-ID.
 - [ ] **In-place upgrade preserves data:** install the new APK with `adb install -r` over the previous production-signed release (same signing key) and confirm app data/settings/server config remain; update iPad IPAs over the previous SideStore/iLoader install without uninstalling and confirm library/server settings remain.
 - [ ] **New client + old server:** verify the new build still works against stock Suwayomi and the previous Server Mod release; optional `/api/v1/mod` calls fail quietly and UI stays usable.
-- [ ] **Old client + new server (for server changes):** previous client releases continue working; new server JSON fields default safely when absent.
+  - Check `serverMod` compatibility display and legacy fallback (no `serverMod` must not force delta heartbeat; keep-rule sync disabled unless legacy `mergedKeepRules` is present).
+  - Check sync frequency dropdown, periodic push, auto-refresh, and device online/offline/progress display.
+- [ ] **Old client + new server (for server changes):** previous client releases continue working; new server JSON fields default safely when absent; distribution/telemetry view works and no secrets are exposed.
 - [ ] Persisted formats remain readable: SharedPreferences keys/types, local backup `.tsumiru.zip` manifest format/version, SQLite catalogue/schema migrations, and on-device payload formats must not break existing data without a migration/fallback.
 - [ ] If a breaking change is truly unavoidable: bump the version appropriately, add migration or fallback handling, and document the impact in `CHANGELOG-mod.md` and upgrade notes.
 

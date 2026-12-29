@@ -44,6 +44,8 @@ import '../../manga_book/presentation/manga_details/controller/scanlator_dedup.d
 import '../../manga_book/presentation/manga_details/controller/scanlator_propagation.dart';
 import '../../manga_book/presentation/reader/utils/reader_progress_queue.dart';
 import '../../notifications/controller/notifications_controller.dart';
+import '../../settings/data/mod_device_identity.dart';
+import '../../settings/presentation/backup/data/local_backup_service.dart';
 import '../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
@@ -1426,6 +1428,11 @@ Future<PageBytes> fetchOfflinePageBytes(
     headers['Authorization'] = 'Bearer ${creds!.uiAccessToken}';
   }
   applyCustomHeaders(headers, ref.read(customHttpHeadersProvider).value);
+  try {
+    final prefs = ref.read(sharedPreferencesProvider);
+    headers['X-Tsumiru-Device-Id'] = await loadOrCreateModDeviceId(prefs);
+    headers['X-Tsumiru-Device-Name'] = await loadOrCreateDeviceName(prefs);
+  } catch (_) {}
 
   final http.Response res;
   try {

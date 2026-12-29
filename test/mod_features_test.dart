@@ -22,7 +22,7 @@ void main() {
   group('queue scheduling limits', () {
     test('max queued chapters clamps to 0..100', () async {
       final prefs = await _prefs();
-      expect(queueMaxChaptersOf(prefs), 0);
+      expect(queueMaxChaptersOf(prefs), kDefaultQueueMaxChapters);
       await prefs.setInt(kQueueMaxChaptersPref, 500);
       expect(queueMaxChaptersOf(prefs), 100);
       await prefs.setInt(kQueueMaxChaptersPref, -5);

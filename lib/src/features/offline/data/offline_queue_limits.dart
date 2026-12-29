@@ -12,8 +12,13 @@ const kDownloadWindowEnabledPref = 'mod_download_window_enabled';
 const kDownloadWindowStartPref = 'mod_download_window_start';
 const kDownloadWindowEndPref = 'mod_download_window_end';
 
+const kDefaultQueueMaxChapters = 50;
+
 int queueMaxChaptersOf(SharedPreferences prefs) =>
-    (prefs.getInt(kQueueMaxChaptersPref) ?? 0).clamp(0, 100);
+    (prefs.getInt(kQueueMaxChaptersPref) ?? kDefaultQueueMaxChapters).clamp(
+      0,
+      100,
+    );
 
 bool downloadWindowEnabledOf(SharedPreferences prefs) =>
     prefs.getBool(kDownloadWindowEnabledPref) ?? false;
@@ -76,8 +81,9 @@ class QueueMaxChapters extends Notifier<int> {
   }
 }
 
-final queueMaxChaptersProvider =
-    NotifierProvider<QueueMaxChapters, int>(QueueMaxChapters.new);
+final queueMaxChaptersProvider = NotifierProvider<QueueMaxChapters, int>(
+  QueueMaxChapters.new,
+);
 
 class DownloadWindowEnabled extends Notifier<bool> {
   @override
@@ -92,9 +98,7 @@ class DownloadWindowEnabled extends Notifier<bool> {
 }
 
 final downloadWindowEnabledProvider =
-    NotifierProvider<DownloadWindowEnabled, bool>(
-      DownloadWindowEnabled.new,
-    );
+    NotifierProvider<DownloadWindowEnabled, bool>(DownloadWindowEnabled.new);
 
 class DownloadWindowStart extends Notifier<int> {
   @override
@@ -108,8 +112,9 @@ class DownloadWindowStart extends Notifier<int> {
   }
 }
 
-final downloadWindowStartProvider =
-    NotifierProvider<DownloadWindowStart, int>(DownloadWindowStart.new);
+final downloadWindowStartProvider = NotifierProvider<DownloadWindowStart, int>(
+  DownloadWindowStart.new,
+);
 
 class DownloadWindowEnd extends Notifier<int> {
   @override

@@ -2,6 +2,26 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## 1.8.0-mod.3.0 — 2026-12-29
+
+### New Features
+- **Server compatibility handshake**: Devices & sync now reads the server’s `serverMod` block (mod version, server version, API version, capabilities), shows a compatibility summary, and gates keep-rule sync on the advertised capability (with legacy `mergedKeepRules` fallback). Old servers without `serverMod` still work quietly.
+- **Periodic sync + frequency selector**: Settings → Devices & sync now has a **Sync frequency** dropdown (Off, Manual only, every 30 seconds, every 60 seconds [default], every 5 minutes), shows **Last sent**, auto-refreshes the device list while the screen is open, pushes progress on resume and on a timer, backs off quietly on failures, and keeps Android background worker heartbeats alive while the foreground download service runs.
+- **Richer device progress/heartbeat**: Sync payload now includes queued/downloading chapter IDs, current chapter name and progress, client version, storage total/free (Android), and a state hash. Unchanged snapshots use a lightweight delta/heartbeat payload (legacy servers still receive full lists). Devices & sync shows online/offline status, queued/downloading counts, current chapter/progress, client version, last update, and supports removing a stale device.
+- **Transfer queue budget**: default max queued chapters is now **50** (still configurable 0 = unlimited up to 100) so a fresh device with a large keep rule queues in bounded batches instead of requesting hundreds of chapters at once.
+- **Distribution identification**: Mod API and page requests send the stable non-secret device ID/name headers so the server distribution view can attribute transfers to a device.
+
+### Compatibility
+| Client mod | Server mod | Behavior |
+| --- | --- | --- |
+| 3.0 (API 2) | 2 (API 2) | Full: compatibility block, heartbeat/delta, progress, keep-rule sync, distribution attribution |
+| 2.2 | 2 (API 2) | Full legacy sync (full lists + keep rules) |
+| 3.0 (API 2) | 1.1 | Devices/keep-rule sync via legacy `mergedKeepRules`; delta/heartbeat disabled safely |
+| 3.0 (API 2) | 1.0 / stock | Devices-only legacy or server mod API unavailable; app stays usable |
+
+### Tests
+- Flutter suite: **462 tests passed** on macOS build VM (includes new compatibility/protocol tests).
+
 ## 1.8.0-mod.2.2 — 2026-12-29
 
 ### Bug Fixes

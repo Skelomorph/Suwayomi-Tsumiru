@@ -154,6 +154,16 @@ Future<Set<int>> applyMergedKeepRules(
   final runtime = container.read(offlineRuntimeStorageProvider);
   final merged = response?['mergedKeepRules'];
   if (runtime == null || merged is! List || merged.isEmpty) return const {};
+  final serverMod = response?['serverMod'];
+  if (serverMod is Map) {
+    final caps = serverMod['capabilities'];
+    if (caps is List && !caps.map((c) => c.toString()).contains('keepRules')) {
+      return const {};
+    }
+  } else if (response?.containsKey('mergedKeepRules') != true) {
+    // Older server mods without mergedKeepRules do not support keep-rule sync.
+    return const {};
+  }
   final prefs = container.read(sharedPreferencesProvider);
   final entries = readKeepRuleSyncState(prefs);
   final rules = OfflineKeepRule.values.asNameMap();
