@@ -68,7 +68,7 @@ class DownloadsMap extends _$DownloadsMap {
         currState[element.chapter.id] = element;
       }
     }
-    for (final element in [...?downloadStatusDto.updates]) {
+    for (final element in downloadStatusDto.updates) {
       final chapterId = element.download.chapter.id;
       switch (element.type) {
         case DownloadUpdateType.DEQUEUED:

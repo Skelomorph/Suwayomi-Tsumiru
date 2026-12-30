@@ -5,7 +5,6 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../global_providers/global_providers.dart';
-import 'offline_download_providers.dart';
 import 'offline_queue_limits.dart';
 import 'offline_repository.dart';
 

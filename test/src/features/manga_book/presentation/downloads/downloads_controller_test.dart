@@ -73,6 +73,7 @@ Map<String, dynamic> _queueItem({
   String state = 'QUEUED',
   int tries = 0,
   int mangaId = 1,
+  double progress = 0.0,
 }) => {
   'chapter': {
     'id': chapterId,
@@ -94,7 +95,7 @@ Map<String, dynamic> _queueItem({
     'source': null,
     '__typename': 'MangaType',
   },
-  'progress': 0.0,
+  'progress': progress,
   'state': state,
   'tries': tries,
   'position': position,
@@ -148,6 +149,53 @@ void main() {
 
     await controller.moveSeries(1, toTop: false);
     expect(container.read(downloadsChapterIdsProvider), [10, 12, 14, 11, 13]);
+  });
+
+  group('progress updates', () {
+    test('only update the progress map, not the structural queue', () async {
+      final item = _queueItem(
+        chapterId: 10,
+        position: 0,
+        state: 'DOWNLOADING',
+      );
+      final repo = _FakeRepo.scripted([
+        () async => _status('STARTED', [item]),
+      ]);
+      final feed = StreamController<DownloadUpdatesDto?>();
+      addTearDown(feed.close);
+      final container = ProviderContainer(
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(repo),
+          downloadUpdatesProvider.overrideWith((ref) => feed.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadsChapterIdsProvider, (_, _) {});
+      await container.read(downloadStatusProvider.future);
+      final initialMap = container.read(downloadsMapProvider);
+      var mapChanges = 0;
+      container.listen(downloadsMapProvider, (_, _) => mapChanges++);
+
+      feed.add(
+        _feedMessage(
+          updates: [
+            {
+              'type': 'PROGRESS',
+              'download': {...item, 'progress': 0.5},
+              '__typename': 'DownloadUpdate',
+            },
+          ],
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(mapChanges, 0, reason: 'progress must not replace the queue map');
+      expect(
+        identical(container.read(downloadsMapProvider), initialMap),
+        isTrue,
+      );
+      expect(container.read(downloadsProgressProvider)[10], 0.5);
+    });
   });
 
   group('omitted updates', () {
