@@ -69,6 +69,33 @@ class PausedSourceSummary {
       (sourceName?.trim().isNotEmpty ?? false) ? sourceName!.trim() : sourceId;
 }
 
+class ParkedSourceSummary {
+  const ParkedSourceSummary({
+    required this.sourceId,
+    this.sourceName,
+    this.kind,
+    this.errorCode,
+    this.message,
+    required this.until,
+    this.untilMs = 0,
+    this.status = 0,
+  });
+
+  final String sourceId;
+  final String? sourceName;
+  final String? kind;
+  final String? errorCode;
+  final String? message;
+  final String until;
+  final int untilMs;
+  final int status;
+
+  DateTime? get untilDate => DateTime.tryParse(until);
+
+  String get displayName =>
+      (sourceName?.trim().isNotEmpty ?? false) ? sourceName!.trim() : sourceId;
+}
+
 class DownloadQueueSummaryData {
   const DownloadQueueSummaryData({
     required this.state,
@@ -76,6 +103,7 @@ class DownloadQueueSummaryData {
     required this.active,
     this.pendingCount = 0,
     this.pausedSources = const [],
+    this.parkedSources = const [],
   });
 
   final DownloaderState state;
@@ -83,4 +111,5 @@ class DownloadQueueSummaryData {
   final List<DownloadDto> active;
   final int pendingCount;
   final List<PausedSourceSummary> pausedSources;
+  final List<ParkedSourceSummary> parkedSources;
 }

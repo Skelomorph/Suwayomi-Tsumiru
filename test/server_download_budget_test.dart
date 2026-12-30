@@ -53,4 +53,22 @@ void main() {
       [10, 11, 12],
     );
   });
+
+  test('auto keep-rule enqueue skips chapters already in the server queue', () {
+    final remaining = excludeQueuedServerDownloadCandidates(
+      candidates: {1, 2, 3, 4},
+      queuedChapterIds: const [2, 4, 99],
+    );
+    expect(remaining, {1, 3});
+  });
+
+  test('auto keep-rule enqueue skips candidates from parked sources', () {
+    final remaining = excludeParkedSourceCandidates(
+      candidates: {10, 11, 12, 13},
+      chapterMangaIds: {10: 100, 11: 100, 12: 200, 13: 300},
+      mangaSourceIds: {100: 'src-parked', 200: 'src-ok', 300: null},
+      parkedSourceIds: {'src-parked'},
+    );
+    expect(remaining, {12, 13});
+  });
 }

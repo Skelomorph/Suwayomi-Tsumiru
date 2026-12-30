@@ -82,9 +82,11 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final queuedExpanded = useState(false);
     final expandedSources = useState<Set<String?>>({});
     final anchor = useRef<int?>(null);
+    final retrying = useState(false);
     final map = ref.watch(downloadsMapProvider);
     final summary = ref.watch(activeServerQueueSummaryProvider).value;
     final pausedSources = summary?.pausedSources ?? const <PausedSourceSummary>[];
+    final parkedSources = summary?.parkedSources ?? const <ParkedSourceSummary>[];
     final pausedById = {
       for (final source in pausedSources) source.sourceId: source,
     };
@@ -121,6 +123,26 @@ class ServerDownloadsBody extends HookConsumerWidget {
         toast?.show(message);
       } catch (error) {
         toast?.showError('$error');
+      }
+    }
+
+    Future<void> retryAllFailed(List<int> ids) async {
+      if (ids.isEmpty || retrying.value) return;
+      retrying.value = true;
+      var retried = 0;
+      try {
+        final repo = ref.read(downloadsRepositoryProvider);
+        for (final id in ids) {
+          try {
+            if (await repo.retryDownloadChapter(id)) retried++;
+          } catch (_) {}
+        }
+        ref.invalidate(activeServerQueueSummaryProvider);
+        ref.invalidate(downloadStatusProvider);
+        ref.invalidate(downloadUpdatesProvider);
+        toast?.show(context.l10n.downloadsRetriedCount(retried));
+      } finally {
+        retrying.value = false;
       }
     }
 
@@ -176,6 +198,31 @@ class ServerDownloadsBody extends HookConsumerWidget {
         child: Text(context.l10n.downloadsResumeSourceNow),
       ),
     );
+
+    Widget parkedSourceTile(ParkedSourceSummary source) {
+      final message = source.message?.trim();
+      return ListTile(
+        dense: true,
+        leading: Icon(
+          FluentIcons.warning_24_regular,
+          color: context.theme.colorScheme.error,
+        ),
+        title: Text(
+          source.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          message != null && message.isNotEmpty
+              ? message
+              : context.l10n.downloadsPausedUntil(
+                  formatPausedUntil(source.until),
+                ),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
     final selectableIds = grouped && !foreignExpanded.value
         ? mineIds
         : visibleIds;
@@ -247,6 +294,26 @@ class ServerDownloadsBody extends HookConsumerWidget {
       ref.read(downloadsMapProvider.notifier).reorder(ids[oldIndex], target);
     }
     final primaryIds = grouped ? mineIds : visibleIds;
+    final failedIds = <int>[
+      for (final id in primaryIds)
+        if (_isFailedOrStuckDownload(map[id])) id,
+    ];
+    Widget failedRow() => failedIds.isEmpty
+        ? const SizedBox.shrink()
+        : ListTile(
+            dense: true,
+            leading: Icon(
+              FluentIcons.error_circle_24_regular,
+              color: context.theme.colorScheme.error,
+            ),
+            title: Text(context.l10n.downloadsFailedOrStuck(failedIds.length)),
+            trailing: TextButton(
+              onPressed: canDownload && !retrying.value
+                  ? () => retryAllFailed(failedIds)
+                  : null,
+              child: Text(context.l10n.retryAll),
+            ),
+          );
     final activeIds = [
       for (final id in primaryIds)
         if (map[id]?.state == DownloadState.DOWNLOADING) id,
@@ -410,7 +477,9 @@ class ServerDownloadsBody extends HookConsumerWidget {
       (data) {
         if (data == null) {
           return Emoticons(title: context.l10n.errorSomethingWentWrong);
-        } else if (visibleIds.isBlank && pausedSources.isEmpty) {
+        } else if (visibleIds.isBlank &&
+            pausedSources.isEmpty &&
+            parkedSources.isEmpty) {
           return Emoticons(title: context.l10n.noDownloads);
         } else {
           final downloadsCount = (manageAll
@@ -473,12 +542,20 @@ class ServerDownloadsBody extends HookConsumerWidget {
                           ),
                         ),
                       if (manageAll) const OnlyMyDownloadsTile(),
+                      failedRow(),
                       if (pausedSources.isNotEmpty) ...[
                         _QueueSectionLabel(
                           title: context.l10n.downloadsPausedSources,
                           count: pausedSources.length,
                         ),
                         for (final source in pausedSources) pausedSourceTile(source),
+                      ],
+                      if (parkedSources.isNotEmpty) ...[
+                        _QueueSectionLabel(
+                          title: context.l10n.downloadsBlockedSources,
+                          count: parkedSources.length,
+                        ),
+                        for (final source in parkedSources) parkedSourceTile(source),
                       ],
                       if (activeIds.isNotEmpty) ...[
                         _QueueSectionLabel(
@@ -563,6 +640,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _header(context, canDownload, manageAll, downloadsCount),
+                  failedRow(),
                   const Divider(height: 1),
                 ],
               ),
@@ -578,6 +656,19 @@ class ServerDownloadsBody extends HookConsumerWidget {
                 itemCount: pausedSources.length,
                 itemBuilder: (context, index) =>
                     pausedSourceTile(pausedSources[index]),
+              ),
+            ],
+            if (parkedSources.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: _QueueSectionLabel(
+                  title: context.l10n.downloadsBlockedSources,
+                  count: parkedSources.length,
+                ),
+              ),
+              SliverList.builder(
+                itemCount: parkedSources.length,
+                itemBuilder: (context, index) =>
+                    parkedSourceTile(parkedSources[index]),
               ),
             ],
             if (activeIds.isNotEmpty) ...[
@@ -697,6 +788,13 @@ class ServerDownloadsBody extends HookConsumerWidget {
       ),
     );
   }
+}
+
+bool _isFailedOrStuckDownload(DownloadDto? download) {
+  if (download == null) return false;
+  if (download.state == DownloadState.ERROR) return true;
+  final code = download.errorCode?.trim();
+  return code != null && code.isNotEmpty;
 }
 
 class _QueueSectionLabel extends StatelessWidget {

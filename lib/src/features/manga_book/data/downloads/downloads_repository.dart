@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:gql/ast.dart';
 import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -135,6 +136,64 @@ class DownloadsRepository {
   Future<DownloadStatusDto?> getDownloadStatus() =>
       client.query$GetDownloadStatus().getData((data) => data.downloadStatus);
 
+  static final _queueSummaryWithParkedDocument = gql(r'''
+    query GetDownloadQueueSummary {
+      downloadQueueSummary {
+        state
+        totalCount
+        pendingCount
+        pausedSources {
+          sourceId
+          sourceName
+          pausedAt
+          pausedUntil
+          pendingCount
+          setBy
+          reason
+          __typename
+        }
+        parkedSources {
+          sourceId
+          sourceName
+          status
+          kind
+          errorCode
+          message
+          until
+          untilMs
+          __typename
+        }
+        active {
+          chapter {
+            id
+            name
+            sourceOrder
+            pageCount
+            user { isDownloaded __typename }
+            __typename
+          }
+          manga {
+            id
+            title
+            thumbnailUrl
+            user { downloadCount inLibrary __typename }
+            source { id __typename }
+            __typename
+          }
+          progress
+          state
+          tries
+          position
+          errorMessage
+          errorCode
+          __typename
+        }
+        __typename
+      }
+    }
+  ''');
+
+  /// Legacy summary query kept as fallback for servers before parkedSources existed.
   static final _queueSummaryDocument = gql(r'''
     query GetDownloadQueueSummary {
       downloadQueueSummary {
@@ -184,10 +243,18 @@ class DownloadsRepository {
   /// Lightweight active queue summary for newer servers; returns null when the
   /// server predates the query so callers can fall back to the full queue.
   Future<DownloadQueueSummaryData?> getDownloadQueueSummary() async {
+    final withParked = await _fetchQueueSummary(
+      _queueSummaryWithParkedDocument,
+    );
+    if (withParked != null) return withParked;
+    return _fetchQueueSummary(_queueSummaryDocument);
+  }
+
+  Future<DownloadQueueSummaryData?> _fetchQueueSummary(
+    DocumentNode document,
+  ) async {
     try {
-      final result = await client.query(
-        QueryOptions(document: _queueSummaryDocument),
-      );
+      final result = await client.query(QueryOptions(document: document));
       final raw = result.data?['downloadQueueSummary'];
       if (raw is! Map) return null;
       final map = Map<String, dynamic>.from(raw);
@@ -222,12 +289,34 @@ class DownloadsRepository {
           }
         }
       }
+      final parked = <ParkedSourceSummary>[];
+      final parkedRaw = map['parkedSources'];
+      if (parkedRaw is List) {
+        for (final item in parkedRaw) {
+          if (item is Map) {
+            final p = Map<String, dynamic>.from(item);
+            parked.add(
+              ParkedSourceSummary(
+                sourceId: p['sourceId']?.toString() ?? '',
+                sourceName: p['sourceName'] as String?,
+                status: (p['status'] as num?)?.toInt() ?? 0,
+                kind: p['kind'] as String?,
+                errorCode: p['errorCode'] as String?,
+                message: p['message'] as String?,
+                until: p['until']?.toString() ?? '',
+                untilMs: (p['untilMs'] as num?)?.toInt() ?? 0,
+              ),
+            );
+          }
+        }
+      }
       return DownloadQueueSummaryData(
         state: fromJson$Enum$DownloaderState(map['state'] as String),
         totalCount: (map['totalCount'] as num?)?.toInt() ?? active.length,
         active: active,
         pendingCount: (map['pendingCount'] as num?)?.toInt() ?? 0,
         pausedSources: paused,
+        parkedSources: parked,
       );
     } catch (_) {
       return null;

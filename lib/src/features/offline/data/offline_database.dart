@@ -1271,6 +1271,21 @@ class OfflineDatabase extends _$OfflineDatabase {
     offlineMangas,
   )..where((t) => t.id.equals(mangaId))).getSingleOrNull();
 
+  /// Chunked to stay within SQLite's bound-variable limit.
+  Future<Map<int, OfflineManga>> mangasByIds(List<int> ids) async {
+    final found = <int, OfflineManga>{};
+    for (var i = 0; i < ids.length; i += 500) {
+      final chunk = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+      final rows = await (select(
+        offlineMangas,
+      )..where((t) => t.id.isIn(chunk))).get();
+      for (final r in rows) {
+        found[r.id] = r;
+      }
+    }
+    return found;
+  }
+
   Future<OfflineChapter?> chapterById(int chapterId) => (select(
     offlineChapters,
   )..where((t) => t.id.equals(chapterId))).getSingleOrNull();

@@ -11,6 +11,7 @@ import 'package:tsumiru/src/features/account/data/account_providers.dart';
 import 'package:tsumiru/src/features/account/domain/account_access.dart';
 import 'package:tsumiru/src/features/browse_center/domain/source/source_model.dart';
 import 'package:tsumiru/src/features/browse_center/presentation/source/controller/source_controller.dart';
+import 'package:tsumiru/src/features/manga_book/data/downloads/downloads_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads_queue/graphql/__generated__/fragment.graphql.dart';
@@ -28,6 +29,8 @@ DownloadDto _download({
   required String mangaTitle,
   String? sourceId,
   double progress = 0,
+  String? errorMessage,
+  String? errorCode,
   required int position,
 }) => Fragment$DownloadDto(
   chapter: Fragment$DownloadDto$chapter(
@@ -49,6 +52,8 @@ DownloadDto _download({
   state: state,
   tries: 0,
   position: position,
+  errorMessage: errorMessage,
+  errorCode: errorCode,
 );
 
 SourceDto _source(String id, String name) => SourceDto.fromJson({
@@ -261,4 +266,149 @@ void main() {
     expect(find.text(l10n.downloadsResumeSourceNow), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Server tab shows blocked sources with their retry message', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues(const {});
+    final prefs = await SharedPreferences.getInstance();
+    final status = Fragment$DownloadStatusDto(
+      state: DownloaderState.STOPPED,
+      queue: const [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settledAccountAccessProvider.overrideWithValue(
+            AccountAccess(capability: AccountCapability.unsupported),
+          ),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          downloadsMapProvider.overrideWithValue(const {}),
+          sourceListProvider.overrideWith(
+            (ref) => Future.value(const <SourceDto>[]),
+          ),
+          activeServerQueueSummaryProvider.overrideWith(
+            (ref) => Stream.value(
+              const DownloadQueueSummaryData(
+                state: DownloaderState.STOPPED,
+                totalCount: 0,
+                active: [],
+                parkedSources: [
+                  ParkedSourceSummary(
+                    sourceId: 'src-a',
+                    sourceName: 'Source A',
+                    kind: 'BLOCKED',
+                    errorCode: 'CLOUDFLARE_BLOCKED',
+                    message: 'Blocked by Cloudflare (IP blocked) - paused until 2026-12-31 04:15:45 UTC',
+                    until: '2026-12-31T04:15:45Z',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ServerDownloadsBody(
+              downloadsChapterIds: const [],
+              queueStatus: AsyncValue.data(status),
+              toast: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ServerDownloadsBody)),
+    )!;
+    expect(find.text('${l10n.downloadsBlockedSources} (1)'), findsOneWidget);
+    expect(find.text('Source A'), findsOneWidget);
+    expect(
+      find.textContaining('Blocked by Cloudflare (IP blocked)'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Server tab shows failed/stuck count and invokes Retry all', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues(const {});
+    final prefs = await SharedPreferences.getInstance();
+    final fakeRepo = _FakeDownloadsRepo();
+    final downloads = {
+      11: _download(
+        state: DownloadState.ERROR,
+        chapterId: 11,
+        chapterName: 'Chapter 1',
+        mangaId: 20,
+        mangaTitle: 'Superfish',
+        sourceId: 'src-a',
+        errorMessage: 'Chapter not found or unavailable on source',
+        errorCode: 'CHAPTER_MISSING',
+        position: 0,
+      ),
+    };
+    final status = Fragment$DownloadStatusDto(
+      state: DownloaderState.STARTED,
+      queue: downloads.values.toList(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settledAccountAccessProvider.overrideWithValue(
+            AccountAccess(capability: AccountCapability.unsupported),
+          ),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          downloadsRepositoryProvider.overrideWithValue(fakeRepo),
+          downloadsMapProvider.overrideWithValue(downloads),
+          sourceListProvider.overrideWith(
+            (ref) => Future.value([_source('src-a', 'Source A')]),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ServerDownloadsBody(
+              downloadsChapterIds: const [11],
+              queueStatus: AsyncValue.data(status),
+              toast: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ServerDownloadsBody)),
+    )!;
+    expect(find.text(l10n.downloadsFailedOrStuck(1)), findsOneWidget);
+    expect(find.text(l10n.retryAll), findsOneWidget);
+    await tester.tap(find.text(l10n.retryAll));
+    await tester.pumpAndSettle();
+    expect(fakeRepo.retried, [11]);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _FakeDownloadsRepo extends Fake implements DownloadsRepository {
+  final retried = <int>[];
+
+  @override
+  Future<bool> retryDownloadChapter(int chapterId) async {
+    retried.add(chapterId);
+    return true;
+  }
 }

@@ -3533,6 +3533,28 @@
   "@downloadsResumeSourceNow": {
     "description": "Resume a paused source immediately"
   },
+  "downloadsBlockedSources": "Blocked sources",
+  "@downloadsBlockedSources": {
+    "description": "Header for blocked or parked download sources"
+  },
+  "downloadsFailedOrStuck": "{count} failed or stuck",
+  "@downloadsFailedOrStuck": {
+    "description": "Count of failed or parked/stuck queue chapters",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsRetriedCount": "Retried {count} chapters",
+  "@downloadsRetriedCount": {
+    "description": "Toast after bulk retry of failed/stuck chapters",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "downloadsSourcePaused": "Paused {source} for {days, plural, =1{1 day} other{{days} days}}",
   "@downloadsSourcePaused": {
     "description": "Toast after pausing a source",

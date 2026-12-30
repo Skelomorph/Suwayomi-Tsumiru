@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
+import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'offline_awaiting_server_downloads.dart';
 import 'offline_database.dart';
 import 'offline_runtime_storage.dart';
@@ -18,6 +19,66 @@ const kServerEnqueuePendingKey = 'mod_server_enqueue_pending_v1';
 const kServerEnqueueBudget = 12;
 const kServerEnqueuePerManga = 3;
 const kServerEnqueueTtlMs = 2 * 60 * 60 * 1000;
+const kParkedSourceCacheTtlMs = 30 * 1000;
+
+int _parkedSourceCacheAtMs = 0;
+Set<String> _parkedSourceCache = const {};
+
+@visibleForTesting
+void resetParkedSourceCacheForTest() {
+  _parkedSourceCacheAtMs = 0;
+  _parkedSourceCache = const {};
+}
+
+/// Keep-rule catch-up must not re-send chapters that are already in the server queue.
+@visibleForTesting
+Set<int> excludeQueuedServerDownloadCandidates({
+  required Set<int> candidates,
+  required Iterable<int> queuedChapterIds,
+}) => candidates.difference(queuedChapterIds.toSet());
+
+/// Keep-rule catch-up skips auto-enqueue for sources currently parked/blocked;
+/// explicit user downloads still bypass this filter.
+@visibleForTesting
+Set<int> excludeParkedSourceCandidates({
+  required Set<int> candidates,
+  required Map<int, int> chapterMangaIds,
+  required Map<int, String?> mangaSourceIds,
+  required Set<String> parkedSourceIds,
+}) {
+  if (parkedSourceIds.isEmpty) return candidates;
+  final blockedMangaIds = <int>{
+    for (final entry in mangaSourceIds.entries)
+      if (entry.value != null && parkedSourceIds.contains(entry.value))
+        entry.key,
+  };
+  if (blockedMangaIds.isEmpty) return candidates;
+  return candidates.where((id) {
+    final mangaId = chapterMangaIds[id];
+    return mangaId == null || !blockedMangaIds.contains(mangaId);
+  }).toSet();
+}
+
+Future<Set<String>> _parkedSourceIds(OfflineRead read) async {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (_parkedSourceCacheAtMs > 0 &&
+      now >= _parkedSourceCacheAtMs &&
+      now - _parkedSourceCacheAtMs < kParkedSourceCacheTtlMs) {
+    return _parkedSourceCache;
+  }
+  try {
+    final summary = await read(
+      downloadsRepositoryProvider,
+    ).getDownloadQueueSummary();
+    _parkedSourceCache = {
+      for (final source in summary?.parkedSources ?? const []) source.sourceId,
+    };
+    _parkedSourceCacheAtMs = now;
+  } catch (_) {
+    // Keep the last known cache; on older servers parkedSources is empty.
+  }
+  return _parkedSourceCache;
+}
 
 Map<int, int> _readPending(SharedPreferences prefs) {
   final raw = prefs.getString(kServerEnqueuePendingKey);
@@ -110,7 +171,32 @@ Future<Set<int>> enqueueServerDownloadBatch(
   }
   var candidates = ids.where((id) => id > 0).toSet()..removeAll(pending.keys);
   if (candidates.isEmpty) return {};
+  if (!userInitiated) {
+    candidates = excludeQueuedServerDownloadCandidates(
+      candidates: candidates,
+      queuedChapterIds: read(downloadsMapProvider).keys,
+    );
+    if (candidates.isEmpty) return {};
+  }
   final rows = await runtime.db.chaptersByIds(candidates.toList());
+  if (!userInitiated) {
+    final parkedSourceIds = await _parkedSourceIds(read);
+    if (parkedSourceIds.isNotEmpty) {
+      final mangaIds = {for (final row in rows.values) row.mangaId}.toList();
+      final mangas = await runtime.db.mangasByIds(mangaIds);
+      candidates = excludeParkedSourceCandidates(
+        candidates: candidates,
+        chapterMangaIds: {
+          for (final entry in rows.entries) entry.key: entry.value.mangaId,
+        },
+        mangaSourceIds: {
+          for (final entry in mangas.entries) entry.key: entry.value.sourceId,
+        },
+        parkedSourceIds: parkedSourceIds,
+      );
+      if (candidates.isEmpty) return {};
+    }
+  }
   final chapterIndex = <int, int>{
     for (final e in rows.entries) e.key: e.value.chapterIndex,
   };
