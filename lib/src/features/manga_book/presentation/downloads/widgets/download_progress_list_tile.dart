@@ -127,19 +127,28 @@ class DownloadProgressListTile extends HookConsumerWidget {
     BuildContext context,
     DownloadDto downloadUpdate,
     double progress,
-  ) => switch (downloadUpdate.state) {
-    DownloadState.QUEUED => context.l10n.queued,
-    DownloadState.DOWNLOADING => _downloadingText(
-      context,
-      downloadUpdate,
-      progress,
-    ),
-    DownloadState.ERROR => downloadUpdate.manga.source == null
-        ? context.l10n.sourceRemoved
-        : downloadUpdate.toDisplayName(context),
-    DownloadState.FINISHED => downloadUpdate.toDisplayName(context),
-    DownloadState.$unknown => throw UnimplementedError(),
-  };
+  ) {
+    final message = downloadUpdate.errorMessage?.trim();
+    if (message != null &&
+        message.isNotEmpty &&
+        (downloadUpdate.state == DownloadState.ERROR ||
+            downloadUpdate.state == DownloadState.QUEUED)) {
+      return message;
+    }
+    return switch (downloadUpdate.state) {
+      DownloadState.QUEUED => context.l10n.queued,
+      DownloadState.DOWNLOADING => _downloadingText(
+        context,
+        downloadUpdate,
+        progress,
+      ),
+      DownloadState.ERROR => downloadUpdate.manga.source == null
+          ? context.l10n.sourceRemoved
+          : downloadUpdate.toDisplayName(context),
+      DownloadState.FINISHED => downloadUpdate.toDisplayName(context),
+      DownloadState.$unknown => throw UnimplementedError(),
+    };
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -159,6 +168,15 @@ class DownloadProgressListTile extends HookConsumerWidget {
     final colorScheme = context.theme.colorScheme;
     final isError = downloadUpdate.state == DownloadState.ERROR;
     final isDownloading = downloadUpdate.state == DownloadState.DOWNLOADING;
+    final hasErrorMessage = (downloadUpdate.errorMessage?.trim().isNotEmpty ?? false);
+    final showErrorColor = isError || hasErrorMessage;
+    Future<void> retryNow() async {
+      try {
+        await ref.read(downloadsRepositoryProvider).retryDownloadChapter(chapterId);
+      } catch (_) {
+        await toggleChapterToQueue(toast, ref, true, chapterId);
+      }
+    }
     final desktop = context.usesDesktopShell;
     final drag = dragIndex ?? index;
     final cover = SizedBox(
@@ -215,11 +233,11 @@ class DownloadProgressListTile extends HookConsumerWidget {
           enabled: canDownload,
         ),
         const PopupMenuDivider(),
-        if (isError)
+        if (isError || hasErrorMessage)
           item(
             context.l10n.retry,
             FluentIcons.replay_24_regular,
-            () => toggleChapterToQueue(toast, ref, true, chapterId),
+            retryNow,
             enabled: canDownload,
           ),
         item(
@@ -342,7 +360,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: context.textTheme.bodySmall?.copyWith(
-                          color: isError
+                          color: showErrorColor
                               ? colorScheme.error
                               : colorScheme.onSurfaceVariant,
                         ),
@@ -350,18 +368,11 @@ class DownloadProgressListTile extends HookConsumerWidget {
                     ),
                     SizedBox(
                       width: 44,
-                      child: isError && hovered.value
+                      child: (isError || hasErrorMessage) && hovered.value
                           ? IconButton(
                               tooltip: context.l10n.retry,
                               icon: const Icon(FluentIcons.replay_24_regular),
-                              onPressed: canDownload
-                                  ? () => toggleChapterToQueue(
-                                      toast,
-                                      ref,
-                                      true,
-                                      chapterId,
-                                    )
-                                  : null,
+                              onPressed: canDownload ? retryNow : null,
                             )
                           : null,
                     ),
@@ -412,10 +423,10 @@ class DownloadProgressListTile extends HookConsumerWidget {
               ),
               Text(
                 _stateText(context, downloadUpdate, liveProgress),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: isError
+                  color: showErrorColor
                       ? colorScheme.error
                       : colorScheme.onSurfaceVariant,
                 ),

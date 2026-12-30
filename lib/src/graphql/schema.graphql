@@ -703,6 +703,8 @@ type DownloadType {
   tries: Int!
   chapter: ChapterType!
   manga: MangaType!
+  errorMessage: String
+  errorCode: String
 }
 
 type DownloadUpdate {

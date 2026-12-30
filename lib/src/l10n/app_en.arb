@@ -3500,6 +3500,54 @@
   "@downloadsActiveOnDeviceEmpty": {
     "description": "Empty state for the Active On Device downloads tab"
   },
+  "downloadsPausedSources": "Paused sources",
+  "@downloadsPausedSources": {
+    "description": "Header for manually paused download sources"
+  },
+  "downloadsPausedUntil": "Paused until {until}",
+  "@downloadsPausedUntil": {
+    "description": "Shows when a paused source resumes automatically",
+    "placeholders": {
+      "until": {"type": "String"}
+    }
+  },
+  "downloadsPendingCount": "{count} pending",
+  "@downloadsPendingCount": {
+    "description": "Pending (paused) chapter count for a source",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "downloadsPauseSource": "Pause source",
+  "@downloadsPauseSource": {
+    "description": "Menu tooltip to pause a source"
+  },
+  "downloadsPauseSourceFor": "Pause for {days, plural, =1{1 day} other{{days} days}}",
+  "@downloadsPauseSourceFor": {
+    "description": "Pause source menu item",
+    "placeholders": {
+      "days": {"type": "int"}
+    }
+  },
+  "downloadsResumeSourceNow": "Resume now",
+  "@downloadsResumeSourceNow": {
+    "description": "Resume a paused source immediately"
+  },
+  "downloadsSourcePaused": "Paused {source} for {days, plural, =1{1 day} other{{days} days}}",
+  "@downloadsSourcePaused": {
+    "description": "Toast after pausing a source",
+    "placeholders": {
+      "source": {"type": "String"},
+      "days": {"type": "int"}
+    }
+  },
+  "downloadsSourceResumed": "Resumed {source}",
+  "@downloadsSourceResumed": {
+    "description": "Toast after resuming a source",
+    "placeholders": {
+      "source": {"type": "String"}
+    }
+  },
   "downloadsQueue": "Queue",
   "@downloadsQueue": {
     "description": "Header title above the server download queue"

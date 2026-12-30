@@ -43,3 +43,44 @@ extension DownloadDtoExt on DownloadDto {
         Enum$DownloadState.$unknown => throw UnimplementedError(),
       };
 }
+
+class PausedSourceSummary {
+  const PausedSourceSummary({
+    required this.sourceId,
+    this.sourceName,
+    required this.pausedAt,
+    required this.pausedUntil,
+    this.pendingCount = 0,
+    this.setBy,
+    this.reason,
+  });
+
+  final String sourceId;
+  final String? sourceName;
+  final String pausedAt;
+  final String pausedUntil;
+  final int pendingCount;
+  final String? setBy;
+  final String? reason;
+
+  DateTime? get pausedUntilDate => DateTime.tryParse(pausedUntil);
+
+  String get displayName =>
+      (sourceName?.trim().isNotEmpty ?? false) ? sourceName!.trim() : sourceId;
+}
+
+class DownloadQueueSummaryData {
+  const DownloadQueueSummaryData({
+    required this.state,
+    required this.totalCount,
+    required this.active,
+    this.pendingCount = 0,
+    this.pausedSources = const [],
+  });
+
+  final DownloaderState state;
+  final int totalCount;
+  final List<DownloadDto> active;
+  final int pendingCount;
+  final List<PausedSourceSummary> pausedSources;
+}

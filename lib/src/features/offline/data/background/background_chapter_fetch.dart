@@ -302,7 +302,7 @@ ChapterDownloadEngine buildBackgroundEngine({
   required BackgroundServerTarget target,
   required BackgroundTokenRecord Function() record,
   required TokenBroker broker,
-  int parallelPageLimit = 5,
+  int parallelPageLimit = 1,
 }) => ChapterDownloadEngine(
   writePage: store,
   parallelPageLimit: parallelPageLimit,
@@ -351,6 +351,9 @@ ChapterDownloadEngine buildBackgroundEngine({
     }
     if (res.statusCode == 429) {
       throw pageRetryAfterFromResponse(429, res.headers['retry-after']);
+    }
+    if (res.statusCode == 503 && res.headers['retry-after'] != null) {
+      throw pageRetryAfterFromResponse(503, res.headers['retry-after']);
     }
     if (isGatewayStatus(res.statusCode)) {
       throw PageOfflineException('HTTP ${res.statusCode} on page fetch');

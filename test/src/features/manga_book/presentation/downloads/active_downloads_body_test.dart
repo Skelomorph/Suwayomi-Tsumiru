@@ -97,21 +97,23 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         activeServerQueueSummaryProvider.overrideWith(
-          (ref) => Stream.value((
-            state: DownloaderState.STARTED,
-            totalCount: 2,
-            active: [
-              _download(
-                state: DownloadState.DOWNLOADING,
-                chapterId: 2,
-                chapterName: 'Episode 2 (ch. 2)',
-                mangaId: 20,
-                mangaTitle: 'Superfish',
-                progress: 0.5,
-                position: 1,
-              ),
-            ],
-          )),
+          (ref) => Stream.value(
+            DownloadQueueSummaryData(
+              state: DownloaderState.STARTED,
+              totalCount: 2,
+              active: [
+                _download(
+                  state: DownloadState.DOWNLOADING,
+                  chapterId: 2,
+                  chapterName: 'Episode 2 (ch. 2)',
+                  mangaId: 20,
+                  mangaTitle: 'Superfish',
+                  progress: 0.5,
+                  position: 1,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

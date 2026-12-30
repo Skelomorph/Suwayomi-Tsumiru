@@ -63,7 +63,7 @@ class ChapterDownloadEngine {
     required this.fetchPage,
     required this.writePage,
     required this.refreshAuth,
-    this.parallelPageLimit = 5,
+    this.parallelPageLimit = 1,
     this.maxAttempts = 3,
     this.backoff = _defaultBackoff,
   });

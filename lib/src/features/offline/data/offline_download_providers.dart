@@ -1531,6 +1531,9 @@ Future<PageBytes> fetchOfflinePageBytes(
   if (res.statusCode == 429) {
     throw pageRetryAfterFromResponse(429, res.headers['retry-after']);
   }
+  if (res.statusCode == 503 && res.headers['retry-after'] != null) {
+    throw pageRetryAfterFromResponse(503, res.headers['retry-after']);
+  }
   if (isGatewayStatus(res.statusCode)) {
     throw PageOfflineException('HTTP ${res.statusCode} on page fetch');
   }

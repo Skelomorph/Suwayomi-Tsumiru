@@ -17,9 +17,11 @@ import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../browse_center/presentation/source/controller/source_controller.dart';
+import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/downloads/downloads_model.dart';
 import '../../../domain/downloads_queue/downloads_queue_model.dart';
 import '../controller/downloads_controller.dart';
+import 'active_downloads_body.dart';
 import 'download_progress_list_tile.dart';
 import 'only_my_downloads.dart';
 
@@ -81,9 +83,101 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final expandedSources = useState<Set<String?>>({});
     final anchor = useRef<int?>(null);
     final map = ref.watch(downloadsMapProvider);
+    final summary = ref.watch(activeServerQueueSummaryProvider).value;
+    final pausedSources = summary?.pausedSources ?? const <PausedSourceSummary>[];
+    final pausedById = {
+      for (final source in pausedSources) source.sourceId: source,
+    };
+    final supportsSourcePause = summary != null;
     final sources = (desktop || queuedExpanded.value)
         ? ref.watch(sourceListProvider).value
         : null;
+    Future<void> pauseSource(String? sourceId, int days) async {
+      if (sourceId == null) return;
+      try {
+        await ref
+            .read(downloadsRepositoryProvider)
+            .pauseDownloadSource(sourceId: sourceId, durationDays: days);
+        ref.invalidate(activeServerQueueSummaryProvider);
+        toast?.show(
+          context.l10n.downloadsSourcePaused(
+            pausedById[sourceId]?.displayName ?? sourceLabel(sourceId),
+            days,
+          ),
+        );
+      } catch (error) {
+        toast?.showError('$error');
+      }
+    }
+
+    Future<void> resumeSource(String sourceId) async {
+      try {
+        await ref
+            .read(downloadsRepositoryProvider)
+            .resumeDownloadSource(sourceId);
+        ref.invalidate(activeServerQueueSummaryProvider);
+        toast?.show(
+          context.l10n.downloadsSourceResumed(
+            pausedById[sourceId]?.displayName ?? sourceLabel(sourceId),
+          ),
+        );
+      } catch (error) {
+        toast?.showError('$error');
+      }
+    }
+
+    String formatPausedUntil(String iso) {
+      final d = DateTime.tryParse(iso)?.toLocal();
+      if (d == null) return iso;
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+    }
+
+    Widget pauseMenuButton(String? sourceId) {
+      if (!canDownload || sourceId == null || !supportsSourcePause) {
+        return const SizedBox.shrink();
+      }
+      final paused = pausedById.containsKey(sourceId);
+      return PopupMenuButton<int>(
+        icon: const Icon(FluentIcons.more_vertical_24_regular, size: 20),
+        tooltip: context.l10n.downloadsPauseSource,
+        onSelected: (days) {
+          if (days < 0) {
+            resumeSource(sourceId);
+          } else {
+            pauseSource(sourceId, days);
+          }
+        },
+        itemBuilder: (context) => [
+          for (final days in const [1, 3, 5, 7])
+            PopupMenuItem(
+              value: days,
+              child: Text(context.l10n.downloadsPauseSourceFor(days)),
+            ),
+          if (paused)
+            PopupMenuItem(
+              value: -1,
+              child: Text(context.l10n.downloadsResumeSourceNow),
+            ),
+        ],
+      );
+    }
+
+    Widget pausedSourceTile(PausedSourceSummary source) => ListTile(
+      dense: true,
+      leading: const Icon(FluentIcons.pause_24_regular),
+      title: Text(source.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${context.l10n.downloadsPausedUntil(formatPausedUntil(source.pausedUntil))}'
+        ' · ${context.l10n.downloadsPendingCount(source.pendingCount)}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: TextButton(
+        onPressed: canDownload ? () => resumeSource(source.sourceId) : null,
+        child: Text(context.l10n.downloadsResumeSourceNow),
+      ),
+    );
     final selectableIds = grouped && !foreignExpanded.value
         ? mineIds
         : visibleIds;
@@ -384,6 +478,13 @@ class ServerDownloadsBody extends HookConsumerWidget {
                           ),
                         ),
                       if (manageAll) const OnlyMyDownloadsTile(),
+                      if (pausedSources.isNotEmpty) ...[
+                        _QueueSectionLabel(
+                          title: context.l10n.downloadsPausedSources,
+                          count: pausedSources.length,
+                        ),
+                        for (final source in pausedSources) pausedSourceTile(source),
+                      ],
                       if (activeIds.isNotEmpty) ...[
                         _QueueSectionLabel(
                           title: context.l10n.downloading,
@@ -437,6 +538,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                                             .onSurfaceVariant,
                                       ),
                                     ),
+                                    pauseMenuButton(group.key),
                                   ],
                                 ),
                                 children: [desktopGroupList(group.value)],
@@ -470,6 +572,19 @@ class ServerDownloadsBody extends HookConsumerWidget {
                 ],
               ),
             ),
+            if (pausedSources.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: _QueueSectionLabel(
+                  title: context.l10n.downloadsPausedSources,
+                  count: pausedSources.length,
+                ),
+              ),
+              SliverList.builder(
+                itemCount: pausedSources.length,
+                itemBuilder: (context, index) =>
+                    pausedSourceTile(pausedSources[index]),
+              ),
+            ],
             if (activeIds.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: _QueueSectionLabel(
@@ -505,6 +620,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                       title: sourceLabel(group.key),
                       count: group.value.length,
                       expanded: expandedSources.value.contains(group.key),
+                      menu: pauseMenuButton(group.key),
                       onTap: () {
                         final next = {...expandedSources.value};
                         if (!next.remove(group.key)) next.add(group.key);
@@ -633,12 +749,14 @@ class _QueuedSourceHeader extends StatelessWidget {
     required this.count,
     required this.expanded,
     required this.onTap,
+    this.menu,
   });
 
   final String title;
   final int count;
   final bool expanded;
   final VoidCallback onTap;
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -656,6 +774,7 @@ class _QueuedSourceHeader extends StatelessWidget {
               color: context.theme.colorScheme.onSurfaceVariant,
             ),
           ),
+          if (menu != null) menu!,
           const SizedBox(width: 8),
           _ExpandChevron(expanded: expanded),
         ],

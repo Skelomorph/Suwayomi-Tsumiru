@@ -79,20 +79,16 @@ class ActiveServerDownloadsBody extends ConsumerWidget {
   }
 }
 
-typedef ActiveServerQueueSummary = ({
-  DownloaderState state,
-  int totalCount,
-  List<DownloadDto> active,
-});
-
-/// Polls the lightweight summary query while the Active Server tab is visible.
+/// Polls the lightweight summary query while Active Server / Server pause UI is visible.
 final activeServerQueueSummaryProvider =
-    StreamProvider.autoDispose<ActiveServerQueueSummary>((ref) async* {
+    StreamProvider.autoDispose<DownloadQueueSummaryData>((ref) async* {
       final repo = ref.watch(downloadsRepositoryProvider);
       while (true) {
         final summary = await repo.getDownloadQueueSummary();
         if (summary == null) {
-          throw StateError('downloadQueueSummary is not supported by this server');
+          throw StateError(
+            'downloadQueueSummary is not supported by this server',
+          );
         }
         yield summary;
         await Future<void>.delayed(const Duration(seconds: 2));

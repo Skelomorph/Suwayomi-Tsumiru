@@ -763,7 +763,7 @@ class DownloadTaskHandler extends TaskHandler {
 
   ChapterDownloadEngine _buildEngine() => ChapterDownloadEngine(
     writePage: _store,
-    parallelPageLimit: 5,
+    parallelPageLimit: 1,
     fetchPage: (pageUrl) async {
       await _broker.refreshIfDue(_record);
       final (url, headers) = _authedPageRequest(pageUrl);

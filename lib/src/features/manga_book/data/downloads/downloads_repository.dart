@@ -140,6 +140,17 @@ class DownloadsRepository {
       downloadQueueSummary {
         state
         totalCount
+        pendingCount
+        pausedSources {
+          sourceId
+          sourceName
+          pausedAt
+          pausedUntil
+          pendingCount
+          setBy
+          reason
+          __typename
+        }
         active {
           chapter {
             id
@@ -161,6 +172,8 @@ class DownloadsRepository {
           state
           tries
           position
+          errorMessage
+          errorCode
           __typename
         }
         __typename
@@ -170,14 +183,7 @@ class DownloadsRepository {
 
   /// Lightweight active queue summary for newer servers; returns null when the
   /// server predates the query so callers can fall back to the full queue.
-  Future<
-    ({
-      DownloaderState state,
-      int totalCount,
-      List<DownloadDto> active,
-    })?
-  >
-  getDownloadQueueSummary() async {
+  Future<DownloadQueueSummaryData?> getDownloadQueueSummary() async {
     try {
       final result = await client.query(
         QueryOptions(document: _queueSummaryDocument),
@@ -196,15 +202,106 @@ class DownloadsRepository {
           }
         }
       }
-      return (
+      final paused = <PausedSourceSummary>[];
+      final pausedRaw = map['pausedSources'];
+      if (pausedRaw is List) {
+        for (final item in pausedRaw) {
+          if (item is Map) {
+            final p = Map<String, dynamic>.from(item);
+            paused.add(
+              PausedSourceSummary(
+                sourceId: p['sourceId']?.toString() ?? '',
+                sourceName: p['sourceName'] as String?,
+                pausedAt: p['pausedAt']?.toString() ?? '',
+                pausedUntil: p['pausedUntil']?.toString() ?? '',
+                pendingCount: (p['pendingCount'] as num?)?.toInt() ?? 0,
+                setBy: p['setBy'] as String?,
+                reason: p['reason'] as String?,
+              ),
+            );
+          }
+        }
+      }
+      return DownloadQueueSummaryData(
         state: fromJson$Enum$DownloaderState(map['state'] as String),
-        totalCount: map['totalCount'] as int,
+        totalCount: (map['totalCount'] as num?)?.toInt() ?? active.length,
         active: active,
+        pendingCount: (map['pendingCount'] as num?)?.toInt() ?? 0,
+        pausedSources: paused,
       );
     } catch (_) {
       return null;
     }
   }
+
+  static final _pauseSourceDocument = gql(r'''
+    mutation PauseDownloadSource($sourceId: String!, $durationDays: Int!, $reason: String) {
+      pauseDownloadSource(input: { sourceId: $sourceId, durationDays: $durationDays, reason: $reason }) {
+        sourceId
+        pausedUntil
+        pendingCount
+      }
+    }
+  ''');
+
+  Future<void> pauseDownloadSource({
+    required String sourceId,
+    required int durationDays,
+    String? reason,
+  }) => permissions.run(Enum$UserPermission.DOWNLOAD_CHAPTERS, () async {
+    final result = await client.mutate(
+      MutationOptions(
+        document: _pauseSourceDocument,
+        variables: {
+          'sourceId': sourceId,
+          'durationDays': durationDays,
+          'reason': reason,
+        },
+      ),
+    );
+    if (result.hasException) throw result.exception!;
+  });
+
+  static final _resumeSourceDocument = gql(r'''
+    mutation ResumeDownloadSource($sourceId: String!) {
+      resumeDownloadSource(input: { sourceId: $sourceId }) {
+        sourceId
+        resumedCount
+      }
+    }
+  ''');
+
+  Future<void> resumeDownloadSource(String sourceId) =>
+      permissions.run(Enum$UserPermission.DOWNLOAD_CHAPTERS, () async {
+        final result = await client.mutate(
+          MutationOptions(
+            document: _resumeSourceDocument,
+            variables: {'sourceId': sourceId},
+          ),
+        );
+        if (result.hasException) throw result.exception!;
+      });
+
+  static final _retryChapterDocument = gql(r'''
+    mutation RetryDownloadChapter($chapterId: Int!) {
+      retryDownloadChapter(input: { chapterId: $chapterId }) {
+        ok
+      }
+    }
+  ''');
+
+  Future<bool> retryDownloadChapter(int chapterId) =>
+      permissions.run(Enum$UserPermission.DOWNLOAD_CHAPTERS, () async {
+        final result = await client.mutate(
+          MutationOptions(
+            document: _retryChapterDocument,
+            variables: {'chapterId': chapterId},
+          ),
+        );
+        if (result.hasException) throw result.exception!;
+        final payload = result.data?['retryDownloadChapter'];
+        return payload is Map && payload['ok'] == true;
+      });
 }
 
 Future<void> cancelQueuedDownloadsForManga(

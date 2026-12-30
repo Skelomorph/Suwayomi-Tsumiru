@@ -25,6 +25,8 @@ fragment DownloadDto on DownloadType {
     state
     tries
     position
+    errorMessage
+    errorCode
 }
 
 fragment DownloadUpdateDto on DownloadUpdate {
