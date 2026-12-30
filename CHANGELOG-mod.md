@@ -7,12 +7,14 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 ### Bug Fixes
 - **Queue-full toast spam on bulk retry/download**: `retryAllFailedChapters` and `keepChaptersOffline` now use quiet saves, bound retries to the remaining queue room (`availableQueueSlots`), and emit at most one queue-full notice per batch instead of one toast per failed chapter. Single manual saves still show the notice once per 5s.
 - Version bumped to `1.8.0-mod.4.2+6008`.
+
 ## 1.8.0-mod.4.1 - 2026-12-30
 
 ### Bug Fixes
 - **Bounded server-download enqueue budget**: keep-rule catch-up no longer pushes every chapter onto the server download queue at once. Each device now keeps at most 12 rolling server-download obligations (3 next-up chapters per series), persisted in prefs (`mod_server_enqueue_pending_v1`), rechecked when the server reports the chapter downloaded; explicit user downloads still bypass the cap.
 - **Auto-recovery from server busy/timeout**: the library "Can't reach your server" banner retries every 10s and on app resume instead of requiring a manual Refresh, and reader/detail error views auto-retry every 10s while mounted.
 - Version bumped to `1.8.0-mod.4.1+6007`.
+
 ## 1.8.0-mod.4.0 - 2026-12-29
 
 ### New Features
@@ -30,6 +32,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 | 4.0 (API 2) | 2.1 / 2 (API 2) | Full sync/delta/heartbeat; keep-rule revisions, rename, and archive metrics gracefully unavailable |
 | 4.0 (API 2) | 1.1 | Devices/keep-rule sync via legacy `mergedKeepRules`; newer features disabled safely |
 | 4.0 (API 2) | 1.0 / stock | Devices-only legacy or quiet unavailable; app stays usable |
+
 ## 1.8.0-mod.3.0 — 2026-12-29
 
 ### New Features

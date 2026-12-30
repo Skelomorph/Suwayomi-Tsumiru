@@ -106,5 +106,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "Tsumiru Mod $TAG" --notes-file CHANGELOG-mod.md
+            python3 scripts/release-notes.py "$TAG" --changelog CHANGELOG-mod.md > release-notes.md
+            gh release create "$TAG" dist/* --title "Tsumiru Mod $TAG" --notes-file release-notes.md
           fi

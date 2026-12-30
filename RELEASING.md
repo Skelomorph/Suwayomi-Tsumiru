@@ -150,11 +150,14 @@ Fill in before tagging: `version/tag`, `commit`, `analyze`, `flutter test`, `emu
    - `tsumiru-mod-unsigned-sidebyside.ipa`
 5. If the macOS runner is unavailable or queued, download the signed APK artifact from the branch
    run and create/upload the release manually with local IPAs:
+   Use the release-notes extractor so the release body contains only this version's section, never the full changelog:
    ```bash
-   gh release create v1.8.0-mod.N --title "Tsumiru Mod v1.8.0-mod.N" --notes-file CHANGELOG-mod.md \
+   python3 scripts/release-notes.py v1.8.0-mod.N --changelog CHANGELOG-mod.md > release-notes.md
+   gh release create v1.8.0-mod.N --title "Tsumiru Mod v1.8.0-mod.N" --notes-file release-notes.md \
      tsumiru-mod-sameid.apk tsumiru-mod-sidebyside.apk \
      tsumiru-mod-unsigned-sameid.ipa tsumiru-mod-unsigned-sidebyside.ipa
    ```
+   Never use `CHANGELOG-mod.md` directly as `--notes-file`; that copies every prior release into the new release notes.
    Never publish local test-keystore APKs as the official release when CI signing is available.
 
 ## 5. Post-release checks
