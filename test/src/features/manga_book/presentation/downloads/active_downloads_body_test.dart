@@ -2,6 +2,8 @@
 //
 // LOCAL MOD: tests for the Active Server and Active On Device downloads tabs.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,9 +64,14 @@ class _FakeSummaryRepo extends Fake implements DownloadsRepository {
 
 void main() {
   test(
-    'active server summary retries transient failures instead of dying',
+    'active server summary retries transient failures after a first value',
     () async {
       final repo = _FakeSummaryRepo([
+        const DownloadQueueSummaryData(
+          state: DownloaderState.STARTED,
+          totalCount: 1,
+          active: [],
+        ),
         null,
         const DownloadQueueSummaryData(
           state: DownloaderState.STARTED,
@@ -76,16 +83,19 @@ void main() {
         overrides: [downloadsRepositoryProvider.overrideWithValue(repo)],
       );
       addTearDown(container.dispose);
-      final sub = container.listen(
-        activeServerQueueSummaryProvider,
-        (_, _) {},
-      );
+      final recovered = Completer<void>();
+      final sub = container.listen(activeServerQueueSummaryProvider, (_, next) {
+        if (next.value?.totalCount == 42 && !recovered.isCompleted) {
+          recovered.complete();
+        }
+      });
       addTearDown(sub.close);
-      final summary = await container.read(
+      final first = await container.read(
         activeServerQueueSummaryProvider.future,
       );
-      expect(summary.totalCount, 42);
-      expect(repo.calls, 2);
+      expect(first.totalCount, 1);
+      await recovered.future.timeout(const Duration(seconds: 6));
+      expect(repo.calls, greaterThanOrEqualTo(3));
     },
   );
 

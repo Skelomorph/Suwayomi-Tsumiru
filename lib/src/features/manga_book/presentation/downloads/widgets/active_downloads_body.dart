@@ -86,21 +86,19 @@ final activeServerQueueSummaryProvider =
     StreamProvider.autoDispose<DownloadQueueSummaryData>((ref) async* {
       final repo = ref.watch(downloadsRepositoryProvider);
       var hasValue = false;
-      var consecutiveFailures = 0;
       while (true) {
         if (!ref.mounted) return;
         final summary = await repo.getDownloadQueueSummary();
         if (summary != null) {
           hasValue = true;
-          consecutiveFailures = 0;
           yield summary;
-        } else {
-          consecutiveFailures++;
-          if (!hasValue && consecutiveFailures >= 3) {
-            throw StateError(
-              'downloadQueueSummary is not supported by this server',
-            );
-          }
+        } else if (!hasValue) {
+          // Initial failure means this server does not support the summary query;
+          // callers fall back to the full queue. After a first value, transient
+          // poll failures are retried while keeping the last summary visible.
+          throw StateError(
+            'downloadQueueSummary is not supported by this server',
+          );
         }
         await Future<void>.delayed(const Duration(seconds: 2));
       }
