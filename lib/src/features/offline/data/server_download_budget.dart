@@ -17,7 +17,7 @@ import 'offline_runtime_storage.dart';
 const kServerEnqueuePendingKey = 'mod_server_enqueue_pending_v1';
 const kServerEnqueueBudget = 12;
 const kServerEnqueuePerManga = 3;
-const kServerEnqueueTtlMs = 30 * 60 * 1000;
+const kServerEnqueueTtlMs = 2 * 60 * 60 * 1000;
 
 Map<int, int> _readPending(SharedPreferences prefs) {
   final raw = prefs.getString(kServerEnqueuePendingKey);
