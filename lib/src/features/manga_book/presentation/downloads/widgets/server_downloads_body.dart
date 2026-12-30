@@ -128,6 +128,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
 
     Future<void> retryAllFailed(List<int> ids) async {
       if (ids.isEmpty || retrying.value) return;
+      final l10n = context.l10n;
       retrying.value = true;
       var retried = 0;
       try {
@@ -140,7 +141,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
         ref.invalidate(activeServerQueueSummaryProvider);
         ref.invalidate(downloadStatusProvider);
         ref.invalidate(downloadUpdatesProvider);
-        toast?.show(context.l10n.downloadsRetriedCount(retried));
+        toast?.show(l10n.downloadsRetriedCount(retried));
       } finally {
         retrying.value = false;
       }
