@@ -128,7 +128,7 @@ void main() {
 
       // Active download is always visible.
       expect(find.text('Episode 2 (ch. 2)'), findsOneWidget);
-      expect(find.textContaining('50%'), findsOneWidget);
+      expect(find.textContaining('10/20 pages'), findsOneWidget);
       // Queued chapters and their source headers start collapsed.
       expect(find.text('${l10n.queued} (3)'), findsOneWidget);
       expect(find.text('Star Struck'), findsNothing);
