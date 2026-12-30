@@ -211,16 +211,7 @@ Future<void> clearOfflineCatalogWithDependencies({
 @riverpod
 Stream<bool> offlineHasPending(Ref ref) {
   if (!ref.watch(offlineActiveProvider)) return Stream.value(false);
-  return ref
-      .watch(offlineDatabaseProvider)
-      .watchOfflineChapters()
-      .map(
-        (chapters) => chapters.any(
-          (c) =>
-              c.deviceState == OfflineDeviceState.queued ||
-              c.deviceState == OfflineDeviceState.downloading,
-        ),
-      );
+  return ref.watch(offlineDatabaseProvider).watchHasPendingChapters();
 }
 
 /// Reads local state before server identity is verified; none if storage is unavailable.
@@ -278,11 +269,11 @@ Future<bool> saveChapterToDeviceWithContainer(
     if (maxQueued > 0 &&
         chapter.deviceState != OfflineDeviceState.queued &&
         chapter.deviceState != OfflineDeviceState.downloading) {
-      final queued = await db.chaptersInState(OfflineDeviceState.queued);
-      final downloading = await db.chaptersInState(
+      final pendingCount = await db.countChaptersInStates([
+        OfflineDeviceState.queued,
         OfflineDeviceState.downloading,
-      );
-      if (queued.length + downloading.length >= maxQueued) {
+      ]);
+      if (pendingCount >= maxQueued) {
         if (current() &&
             context != null &&
             context.mounted &&
@@ -398,11 +389,13 @@ Future<int> retryAllFailedChapters(WidgetRef ref, {int? mangaId}) async {
   if (ids.isEmpty) return 0;
   final prefs = ref.read(sharedPreferencesProvider);
   final maxQueued = queueMaxChaptersOf(prefs);
-  final queued = await db.chaptersInState(OfflineDeviceState.queued);
-  final downloading = await db.chaptersInState(OfflineDeviceState.downloading);
+  final pendingCount = await db.countChaptersInStates([
+    OfflineDeviceState.queued,
+    OfflineDeviceState.downloading,
+  ]);
   final room = availableQueueSlots(
     maxQueued: maxQueued,
-    queuedPlusDownloading: queued.length + downloading.length,
+    queuedPlusDownloading: pendingCount,
   );
   if (room != null && room <= 0) {
     if (ref.context.mounted) {

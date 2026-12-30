@@ -167,11 +167,11 @@ class OfflineDownloadCoordinator {
     if (_deleting.containsKey(chapterId)) return true;
     final maxQueued = queueMaxChaptersOf(await SharedPreferences.getInstance());
     if (maxQueued > 0) {
-      final queued = await db.chaptersInState(OfflineDeviceState.queued);
-      final downloading = await db.chaptersInState(
+      final pendingCount = await db.countChaptersInStates([
+        OfflineDeviceState.queued,
         OfflineDeviceState.downloading,
-      );
-      if (queued.length + downloading.length >= maxQueued) {
+      ]);
+      if (pendingCount >= maxQueued) {
         // Expected while draining a large backlog: debug-only, no stack trace.
         logger.d('Offline: queue limit reached ($maxQueued) - skipping enqueue');
         return false;

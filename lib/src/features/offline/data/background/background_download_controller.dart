@@ -435,18 +435,11 @@ class BackgroundDownloadController with WidgetsBindingObserver {
 
   void _bindStorage() {
     if (!_isAndroid() || !_ref.read(offlineEnabledProvider)) return;
-    _pendingSub ??= _db.watchOfflineChapters().listen((chapters) {
-      final pending = [
-        for (final c in chapters)
-          if (c.deviceState == OfflineDeviceState.queued ||
-              c.deviceState == OfflineDeviceState.downloading)
-            '${c.mangaId}:${c.id}:${c.downloadGeneration}',
-      ]..sort();
-      final signature = pending.join(',');
+    _pendingSub ??= _db.watchPendingSignature().listen((signature) {
       if (signature == _pendingSignature) return;
       _pendingSignature = signature;
       _publishSoon('queue');
-      if (pending.isEmpty) unawaited(_clearStall());
+      if (signature.isEmpty) unawaited(_clearStall());
     });
   }
 
@@ -1409,6 +1402,9 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   // Diagnostic only: repeated network parks do not prove a chapter is unservable.
   final Map<int, int> _chapterParkAttempts = {};
 
+  // Generation of chapters started in this session; avoids a DB read per page event.
+  final Map<int, int> _activeChapterGen = {};
+
   // Cap failed commits so incomplete staging cannot restart indefinitely as a pending download.
   static const _maxCommitFailures = 3;
   final Map<int, int> _commitFailures = {};
@@ -1498,7 +1494,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     int eventGen,
     bool Function() isCurrent,
   ) async {
-    var started = false;
+    var valid = false;
     await _db.transaction(() async {
       final c = await _db.chapterById(id);
       if (!isCurrent()) return;
@@ -1511,13 +1507,15 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       await _db.setChapterDeviceState(id, OfflineDeviceState.downloading);
       if (total != null && total > 0) {
         await _db.setChapterPageCount(id, total);
-        started = true;
       }
+      valid = true;
     });
-    if (started && isCurrent()) {
+    if (!valid || !isCurrent()) return;
+    _activeChapterGen[id] = eventGen;
+    if (total != null && total > 0) {
       _ref
           .read(offlineDownloadProgressProvider.notifier)
-          .start(id, total: total!, done: 0);
+          .start(id, total: total, done: 0);
     }
   }
 
@@ -1526,11 +1524,18 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     final total = data['total'] as int? ?? 0;
     if (total <= 0) return;
     final id = data['chapterId'] as int;
-    // Events queued before deletion must not re-enter the progress map.
-    final c = await _db.chapterById(id);
+    final gen = data['gen'] as int? ?? 0;
     if (!_eventCurrent(data)) return;
-    if (c == null || c.deviceState == OfflineDeviceState.none) return;
-    if ((data['gen'] as int? ?? 0) < c.downloadGeneration) return;
+    final cached = _activeChapterGen[id];
+    if (cached == null) {
+      // Events after a main-isolate restart may not have a cached chapterStart.
+      final c = await _db.chapterById(id);
+      if (!_eventCurrent(data)) return;
+      if (c == null || c.deviceState == OfflineDeviceState.none) return;
+      if (gen < c.downloadGeneration) return;
+    } else if (gen < cached) {
+      return;
+    }
     _ref
         .read(offlineDownloadProgressProvider.notifier)
         .start(id, total: total, done: data['done'] as int? ?? 0);
@@ -1634,6 +1639,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     final epoch = _parkEpoch;
     // Cancel events have null status too; clear their progress to avoid stale percentages on retry.
     if (chapterId != null) {
+      _activeChapterGen.remove(chapterId);
       _ref.read(offlineDownloadProgressProvider.notifier).clear(chapterId);
     }
     if (chapterId != null && status != null) {

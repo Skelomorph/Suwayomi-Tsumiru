@@ -1615,6 +1615,57 @@ class OfflineDatabase extends _$OfflineDatabase {
           ))
           .watch();
 
+  /// Lightweight existence watch for FAB/banner pending state.
+  Stream<bool> watchHasPendingChapters() {
+    final query = selectOnly(offlineChapters)
+      ..addColumns([offlineChapters.id])
+      ..where(
+        offlineChapters.deviceState.isIn([
+          OfflineDeviceState.queued.name,
+          OfflineDeviceState.downloading.name,
+        ]),
+      )
+      ..limit(1);
+    return query.watch().map((rows) => rows.isNotEmpty);
+  }
+
+  /// Stable signature of pending work for background service restarts,
+  /// selecting only the three identity columns.
+  Stream<String> watchPendingSignature() {
+    final query = selectOnly(offlineChapters)
+      ..addColumns([
+        offlineChapters.mangaId,
+        offlineChapters.id,
+        offlineChapters.downloadGeneration,
+      ])
+      ..where(
+        offlineChapters.deviceState.isIn([
+          OfflineDeviceState.queued.name,
+          OfflineDeviceState.downloading.name,
+        ]),
+      );
+    return query.watch().map((rows) {
+      final pending = [
+        for (final row in rows)
+          '${row.read(offlineChapters.mangaId)}:'
+              '${row.read(offlineChapters.id)}:'
+              '${row.read(offlineChapters.downloadGeneration)}',
+      ]..sort();
+      return pending.join(',');
+    });
+  }
+
+  /// SQL count for queue-cap checks instead of loading pending chapter rows.
+  Future<int> countChaptersInStates(Iterable<OfflineDeviceState> states) async {
+    final count = offlineChapters.id.count();
+    final names = [for (final state in states) state.name];
+    final query = selectOnly(offlineChapters)
+      ..addColumns([count])
+      ..where(offlineChapters.deviceState.isIn(names));
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
   /// Includes series with device content or an active keep-rule, even before its first download.
   Stream<
     List<
