@@ -87,7 +87,7 @@ DownloadQueueSummaryData parseDownloadQueueSummary(Map<String, dynamic> map) {
 }
 
 class DownloadsRepository {
-  const DownloadsRepository(
+  DownloadsRepository(
     this.client,
     this.subscriptionClient, {
     required this.permissions,
