@@ -20,6 +20,14 @@ int queueMaxChaptersOf(SharedPreferences prefs) =>
       100,
     );
 
+/// Null means unlimited; otherwise how many more chapters may enter the queue.
+int? availableQueueSlots({
+  required int maxQueued,
+  required int queuedPlusDownloading,
+}) => maxQueued <= 0
+    ? null
+    : (maxQueued - queuedPlusDownloading).clamp(0, maxQueued);
+
 bool downloadWindowEnabledOf(SharedPreferences prefs) =>
     prefs.getBool(kDownloadWindowEnabledPref) ?? false;
 

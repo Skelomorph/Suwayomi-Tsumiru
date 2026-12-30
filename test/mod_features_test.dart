@@ -27,6 +27,12 @@ void main() {
       expect(queueMaxChaptersOf(prefs), 100);
       await prefs.setInt(kQueueMaxChaptersPref, -5);
       expect(queueMaxChaptersOf(prefs), 0);
+      expect(availableQueueSlots(maxQueued: 50, queuedPlusDownloading: 12), 38);
+      expect(availableQueueSlots(maxQueued: 50, queuedPlusDownloading: 70), 0);
+      expect(
+        availableQueueSlots(maxQueued: 0, queuedPlusDownloading: 70),
+        isNull,
+      );
     });
 
     test('window is open when disabled or start equals end', () async {

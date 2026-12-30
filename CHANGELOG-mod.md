@@ -2,6 +2,11 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## 1.8.0-mod.4.2 - 2026-12-30
+
+### Bug Fixes
+- **Queue-full toast spam on bulk retry/download**: `retryAllFailedChapters` and `keepChaptersOffline` now use quiet saves, bound retries to the remaining queue room (`availableQueueSlots`), and emit at most one queue-full notice per batch instead of one toast per failed chapter. Single manual saves still show the notice once per 5s.
+- Version bumped to `1.8.0-mod.4.2+6008`.
 ## 1.8.0-mod.4.1 - 2026-12-30
 
 ### Bug Fixes

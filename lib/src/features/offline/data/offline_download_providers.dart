@@ -244,28 +244,36 @@ double? offlineChapterProgress(Ref ref, int chapterId) {
   return (progress.done / progress.total).clamp(0.0, 1.0);
 }
 
+int _lastQueueLimitToastMs = 0;
+
 /// Pins a manual save; queues server fetching if needed. No-op without a synced local row.
-Future<void> saveChapterToDevice(WidgetRef ref, int chapterId) =>
-    saveChapterToDeviceWithContainer(
-      ProviderScope.containerOf(ref.context, listen: false),
-      chapterId,
-      context: ref.context,
-    );
+Future<bool> saveChapterToDevice(
+  WidgetRef ref,
+  int chapterId, {
+  bool notifyQueueLimit = true,
+}) => saveChapterToDeviceWithContainer(
+  ProviderScope.containerOf(ref.context, listen: false),
+  chapterId,
+  context: ref.context,
+  notifyQueueLimit: notifyQueueLimit,
+);
 
 /// Container-based variant usable from startup/background flows without a [WidgetRef].
-Future<void> saveChapterToDeviceWithContainer(
+/// Returns true when the chapter was queued (or already queued/downloading).
+Future<bool> saveChapterToDeviceWithContainer(
   ProviderContainer container,
   int chapterId, {
   BuildContext? context,
-}) {
+  bool notifyQueueLimit = true,
+}) async {
   final read = container.read;
-  return _trackForegroundWrite(read, (current) async {
+  final result = await _trackForegroundWriteResult<bool>(read, (current) async {
     final coordinator = read(offlineDownloadCoordinatorProvider);
-    if (coordinator == null) return;
+    if (coordinator == null) return false;
     final repo = read(offlineRepositoryProvider);
     final db = read(offlineDatabaseProvider);
     final chapter = await repo.chapterById(chapterId);
-    if (!current() || chapter == null) return;
+    if (!current() || chapter == null) return false;
     final maxQueued = queueMaxChaptersOf(read(sharedPreferencesProvider));
     if (maxQueued > 0 &&
         chapter.deviceState != OfflineDeviceState.queued &&
@@ -275,15 +283,26 @@ Future<void> saveChapterToDeviceWithContainer(
         OfflineDeviceState.downloading,
       );
       if (queued.length + downloading.length >= maxQueued) {
-        if (current() && context != null && context.mounted) {
-          read(toastProvider)?.showError(context.l10n.modQueueLimitReached);
+        if (current() &&
+            context != null &&
+            context.mounted &&
+            notifyQueueLimit) {
+          final now = DateTime.now().millisecondsSinceEpoch;
+          if (now - _lastQueueLimitToastMs > 5000) {
+            _lastQueueLimitToastMs = now;
+            read(toastProvider)?.showError(context.l10n.modQueueLimitReached);
+          }
         }
-        return;
+        return false;
       }
+    }
+    if (chapter.deviceState == OfflineDeviceState.queued ||
+        chapter.deviceState == OfflineDeviceState.downloading) {
+      return true;
     }
     try {
       await verifyDownloadPermission(read);
-      if (!current()) return;
+      if (!current()) return false;
       final pinned = await db.transaction(() async {
         final latest = await db.chapterById(chapterId);
         if (!current() ||
@@ -294,22 +313,22 @@ Future<void> saveChapterToDeviceWithContainer(
         await db.setChapterPinned(chapterId, true);
         return true;
       });
-      if (!current() || !pinned) return;
+      if (!current() || !pinned) return false;
       var serverHasIt = chapter.serverIsDownloaded;
       if (serverHasIt) {
         final fresh = await read(
           mangaBookRepositoryProvider,
         ).getChapter(chapterId: chapterId);
-        if (!current()) return;
+        if (!current()) return false;
         serverHasIt = fresh?.user.isDownloaded ?? serverHasIt;
       }
       if (!serverHasIt) {
         await verifyDownloadPermission(read);
-        if (!current()) return;
+        if (!current()) return false;
         await enqueueServerDownloadBatch(read, [
           chapterId,
         ], userInitiated: true);
-        if (!current()) return;
+        if (!current()) return false;
       }
       // Adoption is best-effort: the active worker may hold the storage lock, but queueing remains valid.
       await adoptWorkerObligations(read);
@@ -331,13 +350,14 @@ Future<void> saveChapterToDeviceWithContainer(
             ? queued!.downloadGeneration
             : null;
       });
-      if (!current() || queuedGeneration == null) return;
+      if (!current() || queuedGeneration == null) return false;
       final queued = await db.chapterById(chapterId);
       if (current() &&
           queued?.downloadGeneration == queuedGeneration &&
           queued?.deviceState == OfflineDeviceState.queued) {
         await read(downloadStarterProvider)(userInitiated: true);
       }
+      return true;
     } catch (error) {
       final cause = error is OperationMessageException
           ? error.exception
@@ -358,10 +378,12 @@ Future<void> saveChapterToDeviceWithContainer(
       rethrow;
     }
   });
+  return result ?? false;
 }
 
 /// LOCAL MOD: Retry every Failed on-device chapter matching [mangaId] (or all series).
 /// Revives terminal error rows and queues them again; returns how many were queued.
+/// Bounded by remaining queue room and emits at most one queue-full notification.
 Future<int> retryAllFailedChapters(WidgetRef ref, {int? mangaId}) async {
   final db = ref.read(offlineDatabaseProvider);
   final rows = await db.select(db.offlineChapters).get();
@@ -373,12 +395,40 @@ Future<int> retryAllFailedChapters(WidgetRef ref, {int? mangaId}) async {
       )
       .map((r) => r.id)
       .toList();
+  if (ids.isEmpty) return 0;
+  final prefs = ref.read(sharedPreferencesProvider);
+  final maxQueued = queueMaxChaptersOf(prefs);
+  final queued = await db.chaptersInState(OfflineDeviceState.queued);
+  final downloading = await db.chaptersInState(OfflineDeviceState.downloading);
+  final room = availableQueueSlots(
+    maxQueued: maxQueued,
+    queuedPlusDownloading: queued.length + downloading.length,
+  );
+  if (room != null && room <= 0) {
+    if (ref.context.mounted) {
+      ref.read(toastProvider)?.showError(ref.context.l10n.modQueueLimitReached);
+    }
+    return 0;
+  }
+  final toTry = room == null || ids.length <= room
+      ? ids
+      : ids.take(room).toList();
   var retried = 0;
-  for (final id in ids) {
+  var queuedNew = 0;
+  for (final id in toTry) {
     try {
-      await saveChapterToDevice(ref, id);
-      retried++;
+      final ok = await saveChapterToDevice(ref, id, notifyQueueLimit: false);
+      if (ok) {
+        retried++;
+        queuedNew++;
+      }
     } catch (_) {}
+  }
+  if (room != null && ids.length > toTry.length && queuedNew > 0) {
+    // One notice for the whole batch instead of one per failed chapter.
+    if (ref.context.mounted) {
+      ref.read(toastProvider)?.showError(ref.context.l10n.modQueueLimitReached);
+    }
   }
   return retried;
 }
@@ -715,19 +765,28 @@ Future<DeleteChaptersSettings?> _serverDeleteSettings(ReadFn read) async {
   }
 }
 
+Future<T?> _trackForegroundWriteResult<T>(
+  ReadFn read,
+  Future<T> Function(bool Function()) action,
+) async {
+  final current = read(authCredentialsStoreProvider.notifier).captureSession();
+  if (!current()) return null;
+  return read(offlineRuntimeStorageProvider.notifier).track(() async {
+    try {
+      if (current()) return await action(current);
+      return null;
+    } catch (_) {
+      if (current()) rethrow;
+      return null;
+    }
+  });
+}
+
 Future<void> _trackForegroundWrite(
   ReadFn read,
   Future<void> Function(bool Function()) action,
-) {
-  final current = read(authCredentialsStoreProvider.notifier).captureSession();
-  if (!current()) return Future.value();
-  return read(offlineRuntimeStorageProvider.notifier).track(() async {
-    try {
-      if (current()) await action(current);
-    } catch (_) {
-      if (current()) rethrow;
-    }
-  });
+) async {
+  await _trackForegroundWriteResult<void>(read, action);
 }
 
 /// Supports reader-exit work after the route WidgetRef has been disposed.

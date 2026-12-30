@@ -264,14 +264,22 @@ Future<void> keepChaptersOffline({
     return;
   }
   var failures = 0;
+  var queueBlocked = false;
   for (final chapter in chapters) {
     try {
-      await saveChapterToDevice(ref, chapter.id);
+      final queued = await saveChapterToDevice(
+        ref,
+        chapter.id,
+        notifyQueueLimit: false,
+      );
+      if (!queued) queueBlocked = true;
     } catch (_) {
       failures++;
     }
   }
-  if (failures > 0 && context.mounted) {
+  if (queueBlocked && context.mounted) {
+    ref.read(toastProvider)?.showError(context.l10n.modQueueLimitReached);
+  } else if (failures > 0 && context.mounted) {
     ref.read(toastProvider)?.showError(context.l10n.errorSomethingWentWrong);
   }
   await refresh(true);
