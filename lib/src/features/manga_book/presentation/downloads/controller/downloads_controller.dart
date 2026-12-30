@@ -21,30 +21,70 @@ Stream<DownloadUpdatesDto?> downloadUpdates(Ref ref) =>
 Future<DownloadStatusDto?> downloadStatus(Ref ref) =>
     ref.watch(downloadsRepositoryProvider).getDownloadStatus();
 
+/// Live progress for currently downloading server chapters only.
+/// Kept separate from [DownloadsMap] so progress ticks never copy/re-sort the queue.
+class DownloadsProgress extends Notifier<Map<int, double>> {
+  @override
+  Map<int, double> build() => const {};
+
+  void resetFromQueue(Iterable<DownloadDto> queue) {
+    state = {
+      for (final d in queue)
+        if (d.state == DownloadState.DOWNLOADING)
+          d.chapter.id: d.progress,
+    };
+  }
+
+  void setProgress(int chapterId, double progress) {
+    if (state[chapterId] == progress) return;
+    state = {...state, chapterId: progress};
+  }
+
+  void clear(int chapterId) {
+    if (!state.containsKey(chapterId)) return;
+    state = {
+      for (final e in state.entries)
+        if (e.key != chapterId) e.key: e.value,
+    };
+  }
+}
+
+final downloadsProgressProvider =
+    NotifierProvider<DownloadsProgress, Map<int, double>>(
+      DownloadsProgress.new,
+    );
+
 @riverpod
 class DownloadsMap extends _$DownloadsMap {
   void updateDownloadStatus(Fragment$DownloadUpdatesDto? downloadStatusDto) {
+    if (downloadStatusDto == null) return;
+    final progress = ref.read(downloadsProgressProvider.notifier);
     final currState = {...?stateOrNull};
     // Only structural queue changes supersede a re-read; percentage ticks must not starve it.
-    var structural = downloadStatusDto?.initial?.isNotEmpty ?? false;
-    for (final element in [...?downloadStatusDto?.initial]) {
-      currState[element.chapter.id] = element;
+    var structural = downloadStatusDto.initial?.isNotEmpty ?? false;
+    if (downloadStatusDto.initial != null) {
+      progress.resetFromQueue(downloadStatusDto.initial!);
+      for (final element in downloadStatusDto.initial!) {
+        currState[element.chapter.id] = element;
+      }
     }
-    for (final element in [...?downloadStatusDto?.updates]) {
+    for (final element in [...?downloadStatusDto.updates]) {
       final chapterId = element.download.chapter.id;
       switch (element.type) {
         case DownloadUpdateType.DEQUEUED:
         case DownloadUpdateType.FINISHED:
           structural = true;
           currState.remove(chapterId);
+          progress.clear(chapterId);
           break;
         case DownloadUpdateType.PROGRESS:
           final previous = currState[chapterId];
           if (previous == null ||
               previous.position != element.download.position) {
             structural = true;
+            currState[chapterId] = element.download;
           }
-          currState[chapterId] = element.download;
+          progress.setProgress(chapterId, element.download.progress);
           break;
         case DownloadUpdateType.QUEUED:
         case DownloadUpdateType.POSITION:
@@ -53,13 +93,19 @@ class DownloadsMap extends _$DownloadsMap {
         case DownloadUpdateType.STOPPED:
           structural = true;
           currState[chapterId] = element.download;
+          if (element.download.state == DownloadState.DOWNLOADING) {
+            progress.setProgress(chapterId, element.download.progress);
+          } else {
+            progress.clear(chapterId);
+          }
           break;
         case DownloadUpdateType.$unknown:
           throw UnimplementedError();
       }
     }
-    if (stateOrNull != null) {
-      _publish(currState, structural: structural);
+    // Progress-only ticks must not replace the structural queue map.
+    if (structural && stateOrNull != null) {
+      _publish(currState, structural: true);
     }
   }
 
@@ -75,6 +121,11 @@ class DownloadsMap extends _$DownloadsMap {
   void _publish(Map<int, DownloadDto> queue, {bool structural = true}) {
     state = queue;
     if (structural) _generation++;
+  }
+
+  void _publishFresh(Map<int, DownloadDto> queue) {
+    _publish(queue);
+    ref.read(downloadsProgressProvider.notifier).resetFromQueue(queue.values);
   }
 
   static const _maxReconcileAttempts = 3;
@@ -108,7 +159,7 @@ class DownloadsMap extends _$DownloadsMap {
         }
         if (!ref.mounted) return;
         if (generation == _generation && !_restartRequested) {
-          _publish(getStateFromUpdates(fresh));
+          _publishFresh(getStateFromUpdates(fresh));
           _consecutiveFailures = 0;
           _reconcileNeeded = false;
           return;
@@ -166,7 +217,7 @@ class DownloadsMap extends _$DownloadsMap {
       result.showToastOnError(ref.read(toastProvider));
       return false;
     } else {
-      _publish(getStateFromUpdates(result.value));
+      _publishFresh(getStateFromUpdates(result.value));
       return true;
     }
   }
@@ -200,7 +251,7 @@ class DownloadsMap extends _$DownloadsMap {
   Future<void> clearAll() async {
     await ref.read(downloadsRepositoryProvider).clearDownloads();
     if (!ref.mounted) return;
-    _publish({});
+    _publishFresh(const <int, DownloadDto>{});
     ref.invalidate(downloadStatusProvider);
   }
 
@@ -211,7 +262,9 @@ class DownloadsMap extends _$DownloadsMap {
       await repo.removeChapterFromDownloadQueue(id);
     }
     final fresh = await repo.getDownloadStatus();
-    if (ref.mounted && fresh != null) _publish(getStateFromUpdates(fresh));
+    if (ref.mounted && fresh != null) {
+      _publishFresh(getStateFromUpdates(fresh));
+    }
     final remaining = stateOrNull ?? const <int, DownloadDto>{};
     return {for (final id in chapterIds) if (remaining.containsKey(id)) id};
   }

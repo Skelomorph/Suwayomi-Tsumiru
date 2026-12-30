@@ -5200,6 +5200,24 @@
   "notificationDownloadsPausedBatterySaver": "Paused by battery saver.",
   "modPinSaveFailed": "Could not save the PIN to secure storage. App lock was not changed.",
   "modQueueLimitReached": "Download queue is full. Raise or clear the max queued chapters limit.",
+  "modQueueTrimBanner": "Pending queue has {pending} chapters (limit {max}). Trim excess queued chapters? Downloaded files and pinned/downloading chapters stay.",
+  "@modQueueTrimBanner": {
+    "description": "Banner shown when the local pending queue exceeds the configured cap",
+    "placeholders": {
+      "pending": {"type": "int"},
+      "max": {"type": "int"}
+    }
+  },
+  "modQueueTrimAction": "Trim queue",
+  "modQueueTrimTitle": "Trim queued chapters?",
+  "modQueueTrimMessage": "This resets excess unpinned queued chapters back to not queued. Downloaded files are not deleted; keep rules can queue them again later.",
+  "modQueueTrimDone": "Trimmed {count} queued chapters",
+  "@modQueueTrimDone": {
+    "description": "Toast shown after trimming excess queued chapters",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "modPinStorageUnavailable": "Secure storage is unavailable. Retry, or use biometrics if enabled.",
   "modRetry": "Retry",
   "modCrossDeviceAutoTitle": "Download chapters saved on other devices",

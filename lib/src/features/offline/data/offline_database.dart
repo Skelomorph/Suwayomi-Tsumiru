@@ -178,7 +178,7 @@ class OfflineDatabase extends _$OfflineDatabase {
   OfflineDatabase(super.e);
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -430,6 +430,15 @@ class OfflineDatabase extends _$OfflineDatabase {
         // A build from before keys existed writes series without clearing
         // them, and may record version 21 again: drop what it left behind.
         await customStatement('UPDATE offline_mangas SET mirror_key = NULL');
+      }
+      if (from < 23 && await _hasTable(offlineChapters)) {
+        // Earlier builds could leave many rows stuck in downloading; reset them
+        // to queued so pending work is preserved and Active On Device shows only
+        // the chapter the worker actually starts.
+        await customStatement(
+          "UPDATE offline_chapters SET device_state = 'queued' "
+          "WHERE device_state = 'downloading'",
+        );
       }
     },
     beforeOpen: (details) async {
@@ -1664,6 +1673,49 @@ class OfflineDatabase extends _$OfflineDatabase {
       ..where(offlineChapters.deviceState.isIn(names));
     final row = await query.getSingle();
     return row.read(count) ?? 0;
+  }
+
+  Stream<int> watchPendingCount() {
+    final count = offlineChapters.id.count();
+    final query = selectOnly(offlineChapters)
+      ..addColumns([count])
+      ..where(
+        offlineChapters.deviceState.isIn([
+          OfflineDeviceState.queued.name,
+          OfflineDeviceState.downloading.name,
+        ]),
+      );
+    return query.watch().map(
+      (rows) => rows.isEmpty ? 0 : rows.first.read(count) ?? 0,
+    );
+  }
+
+  /// Resets excess unpinned queued chapters to none without deleting files.
+  /// Keeps downloading rows, pinned rows, and the newest queued rows up to [maxQueued].
+  Future<int> trimQueuedToLimit(int maxQueued) async {
+    if (maxQueued <= 0) return 0;
+    return transaction(() async {
+      final downloading = await chaptersInState(OfflineDeviceState.downloading);
+      final queued = await (select(offlineChapters)
+            ..where(
+              (t) => t.deviceState.equalsValue(OfflineDeviceState.queued),
+            )
+            ..orderBy([
+              (t) => OrderingTerm.desc(t.updatedAt),
+              (t) => OrderingTerm.desc(t.id),
+            ]))
+          .get();
+      final pinned = queued.where((c) => c.pinned).toList();
+      final unpinned = queued.where((c) => !c.pinned).toList();
+      final slots = maxQueued - downloading.length - pinned.length;
+      final keepCount = slots < 0 ? 0 : slots;
+      if (unpinned.length <= keepCount) return 0;
+      final toReset = unpinned.skip(keepCount).map((c) => c.id).toList();
+      for (final id in toReset) {
+        await setChapterDeviceState(id, OfflineDeviceState.none);
+      }
+      return toReset.length;
+    });
   }
 
   /// Includes series with device content or an active keep-rule, even before its first download.

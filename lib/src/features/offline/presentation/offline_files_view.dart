@@ -28,6 +28,7 @@ import '../data/offline_dto_mappers.dart';
 import '../data/offline_repository.dart';
 import '../data/offline_series_entry.dart';
 import 'download_stall_banner.dart';
+import 'offline_queue_trim_banner.dart';
 import 'keep_rule_picker.dart';
 import 'offline_action_confirmations.dart';
 import 'offline_series_chapters_screen.dart';
@@ -224,6 +225,7 @@ class OfflineFilesView extends HookConsumerWidget {
                           showSettingsAction: true,
                         ),
                         const DownloadStallBanner(),
+                        const OfflineQueueTrimBanner(),
                         if (desktop && !selecting)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(

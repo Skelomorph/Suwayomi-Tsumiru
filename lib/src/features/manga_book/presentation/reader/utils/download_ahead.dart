@@ -106,6 +106,8 @@ Future<void> downloadAhead(
 
 void watchDownloadAhead(WidgetRef ref) {
   if (ref.watch(downloadAheadLimitProvider) != 0) {
-    ref.watch(downloadsMapProvider);
+    // Only rebuild when queue presence changes; progress/queue membership churn
+    // must not rebuild the reader on every tick.
+    ref.watch(downloadsMapProvider.select((queue) => queue.isEmpty));
   }
 }

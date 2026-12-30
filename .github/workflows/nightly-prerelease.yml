@@ -1,0 +1,142 @@
+name: Nightly Pre-release
+
+on:
+  schedule:
+    # 08:00 UTC nightly; skips when there are no new commits since the last nightly.
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-prerelease
+  cancel-in-progress: false
+
+jobs:
+  android-nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for changes since last nightly
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force >/dev/null 2>&1 || true
+          last=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName | startswith("nightly-")))] | sort_by(.createdAt) | reverse | .[0].tagName // ""')
+          last_sha=""
+          changed=true
+          if [ -n "$last" ]; then
+            last_sha=$(git rev-list -n 1 "$last" 2>/dev/null || true)
+            if [ -n "$last_sha" ] && [ "$last_sha" = "$GITHUB_SHA" ]; then
+              changed=false
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "last_tag=$last" >> "$GITHUB_OUTPUT"
+          echo "last_sha=$last_sha" >> "$GITHUB_OUTPUT"
+          echo "nightly_date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "Nightly changes: $changed (last=${last:-none})"
+
+      - name: Set up Java
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Flutter
+        if: steps.changes.outputs.changed == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      - name: Generate and configure
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: android
+        run: |
+          cd ..
+          flutter pub get
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          echo "${{ secrets.MOD_KEYSTORE_BASE64 }}" | base64 --decode > android/app/release-keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=release-keystore.jks
+          keyAlias=${{ secrets.MOD_KEY_ALIAS }}
+          storePassword=${{ secrets.MOD_KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.MOD_KEY_PASSWORD }}
+          EOF
+
+      - name: Build APKs
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          flutter build apk --release
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sameid.apk
+          flutter build apk --release --android-project-arg=sideBySide=1
+          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sidebyside.apk
+
+      - name: Publish nightly pre-release
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST_TAG: ${{ steps.changes.outputs.last_tag }}
+          LAST_SHA: ${{ steps.changes.outputs.last_sha }}
+          NIGHTLY_DATE: ${{ steps.changes.outputs.nightly_date }}
+        run: |
+          set -euo pipefail
+          TAG="nightly-${NIGHTLY_DATE}-${GITHUB_SHA::7}"
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<EOF
+          Automated nightly test build for testers (not a formal release).
+
+          - Commit: \`${GITHUB_SHA}\`
+          - Branch: \`${GITHUB_REF_NAME}\`
+          - Built: $(date -u +%FT%TZ)
+          - Artifacts: Android signed APKs (same-ID + side-by-side). iOS IPAs are built separately on the macOS VM.
+          EOF
+          {
+            echo
+            if [ -n "${LAST_SHA:-}" ] && [ -n "${LAST_TAG:-}" ]; then
+              echo "### Changes since ${LAST_TAG}"
+              echo '```'
+              git log --oneline --no-decorate "${LAST_SHA}..HEAD" | head -60 || true
+              echo '```'
+            else
+              echo "### Recent commits"
+              echo '```'
+              git log --oneline --no-decorate -n 25
+              echo '```'
+            fi
+          } >> "$NOTES"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/tsumiru-mod-sameid.apk dist/tsumiru-mod-sidebyside.apk \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/tsumiru-mod-sameid.apk dist/tsumiru-mod-sidebyside.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Nightly Test Build $(date -u +%F)" \
+              --notes-file "$NOTES" \
+              --prerelease
+          fi
+          # Keep only the newest two nightly pre-releases (and their tags).
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName | startswith("nightly-")))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName' \
+            | while read -r old; do
+                [ -z "$old" ] && continue
+                gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+              done

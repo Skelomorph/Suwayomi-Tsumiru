@@ -372,6 +372,24 @@ Future<bool> saveChapterToDeviceWithContainer(
   return result ?? false;
 }
 
+/// Trims excess unpinned queued chapters back to the configured device cap.
+/// Downloaded files and pinned/downloading chapters are preserved.
+Future<int> trimOfflineQueueToLimit(WidgetRef ref) async {
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  final read = container.read;
+  final maxQueued = queueMaxChaptersOf(read(sharedPreferencesProvider));
+  if (maxQueued <= 0) return 0;
+  final result = await _trackForegroundWriteResult<int>(read, (current) async {
+    if (!current() || !read(offlineActiveProvider)) return 0;
+    final controller = read(backgroundDownloadControllerProvider);
+    return controller.withOwnership(() async {
+      if (!current()) return 0;
+      return read(offlineDatabaseProvider).trimQueuedToLimit(maxQueued);
+    });
+  });
+  return result ?? 0;
+}
+
 /// LOCAL MOD: Retry every Failed on-device chapter matching [mangaId] (or all series).
 /// Revives terminal error rows and queues them again; returns how many were queued.
 /// Bounded by remaining queue room and emits at most one queue-full notification.

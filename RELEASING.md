@@ -178,7 +178,8 @@ Fill in before tagging: `version/tag`, `commit`, `analyze`, `flutter test`, `emu
   deployment/health checks where applicable.
 ## Release cadence and test builds
 
-- Routine fixes go to the branch and are validated by branch CI artifacts (APK/jar) or local VM builds (IPAs); no GitHub tag or release for routine testing.
-- Formal GitHub releases (and Docker `:latest` for the server) are batched every **2-3 days** unless there is a major feature change, security issue, outage, or regression hotfix that cannot wait.
-- Keep an Unreleased/batch changelog section and bump the version only when cutting the batched release. Hotfix tags are only for critical outage/regression/data-loss/security/unusable-release cases and must state why in the changelog.
-- Branch CI builds are test-only artifacts, not official releases, and must not move `:latest`.
+- **Daily changes -> CI artifacts only:** branch pushes build the signed APKs (`tsumiru-mod-android` artifact); no tag or release for routine testing. Artifacts require a GitHub login to download and expire (~90 days).
+- **Nightly pre-release:** `.github/workflows/nightly-prerelease.yml` runs nightly (08:00 UTC), skips when HEAD matches the last `nightly-*` pre-release, otherwise publishes a `nightly-YYYYMMDD-<shortsha>` **pre-release** with same-ID + side-by-side APKs. Pre-releases are never GitHub Latest; the workflow keeps only the newest two nightly pre-releases. iOS IPAs are built on the macOS VM when needed and are not part of the automated nightly.
+- **Formal releases only when** approved, a critical/major bug fix cannot wait, or a whole batch of changes is ready. Formal releases use `v*` tags with single-section release notes from `scripts/release-notes.py`; they are the only builds that update the main release. Keep an Unreleased/batch changelog section and bump the version only then.
+- Hotfix tags are only for critical outage/regression/data-loss/security/unusable-release cases and must state why in the changelog.
+- `nightly-*` tags and branch CI builds are test-only and must never trigger formal release jobs or Docker `:latest`.

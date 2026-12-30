@@ -32,8 +32,9 @@ class ActiveServerDownload {
 
 /// Filters the already-loaded server queue map to chapters actually downloading.
 List<ActiveServerDownload> activeServerDownloads(
-  Iterable<DownloadDto> downloads,
-) {
+  Iterable<DownloadDto> downloads, [
+  Map<int, double> progressByChapter = const {},
+]) {
   final active =
       downloads.where((d) => d.state == DownloadState.DOWNLOADING).toList()
         ..sort((a, b) => a.position.compareTo(b.position));
@@ -44,7 +45,10 @@ List<ActiveServerDownload> activeServerDownloads(
         chapterId: d.chapter.id,
         seriesTitle: d.manga.title,
         chapterName: d.chapter.name,
-        progress: d.progress.clamp(0.0, 1.0),
+        progress: (progressByChapter[d.chapter.id] ?? d.progress).clamp(
+          0.0,
+          1.0,
+        ),
       ),
   ];
 }
@@ -57,8 +61,11 @@ class ActiveServerDownloadsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // downloadsMapProvider listens to the existing live downloadUpdates stream.
-    final entries = activeServerDownloads(ref.watch(downloadsMapProvider).values);
+    // downloadsMapProvider holds the structural queue and live updates;
+    // downloadsProgressProvider carries live percentages without touching the queue.
+    final downloads = ref.watch(downloadsMapProvider);
+    final progress = ref.watch(downloadsProgressProvider);
+    final entries = activeServerDownloads(downloads.values, progress);
     if (entries.isEmpty) {
       return Center(
         child: Emoticons(title: context.l10n.downloadsActiveServerEmpty),

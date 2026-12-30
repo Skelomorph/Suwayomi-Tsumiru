@@ -72,15 +72,19 @@ class DownloadProgressListTile extends HookConsumerWidget {
     } catch (e) {}
   }
 
-  String _downloadingText(BuildContext context, DownloadDto downloadUpdate) {
+  String _downloadingText(
+    BuildContext context,
+    DownloadDto downloadUpdate,
+    double progress,
+  ) {
     final total = downloadUpdate.chapter.pageCount;
     if (total > 0) {
-      final done = (downloadUpdate.progress * total).round();
+      final done = (progress * total).round();
       return '${context.l10n.downloading} · '
           '${context.l10n.downloadPagesProgress(done, total)}';
     }
     return '${context.l10n.downloading} · '
-        '${(downloadUpdate.progress * 100).toInt()}%';
+        '${(progress * 100).toInt()}%';
   }
 
   Future<void> confirmCancelSeries(
@@ -119,16 +123,23 @@ class DownloadProgressListTile extends HookConsumerWidget {
     }
   }
 
-  String _stateText(BuildContext context, DownloadDto downloadUpdate) =>
-      switch (downloadUpdate.state) {
-        DownloadState.QUEUED => context.l10n.queued,
-        DownloadState.DOWNLOADING => _downloadingText(context, downloadUpdate),
-        DownloadState.ERROR => downloadUpdate.manga.source == null
-            ? context.l10n.sourceRemoved
-            : downloadUpdate.toDisplayName(context),
-        DownloadState.FINISHED => downloadUpdate.toDisplayName(context),
-        DownloadState.$unknown => throw UnimplementedError(),
-      };
+  String _stateText(
+    BuildContext context,
+    DownloadDto downloadUpdate,
+    double progress,
+  ) => switch (downloadUpdate.state) {
+    DownloadState.QUEUED => context.l10n.queued,
+    DownloadState.DOWNLOADING => _downloadingText(
+      context,
+      downloadUpdate,
+      progress,
+    ),
+    DownloadState.ERROR => downloadUpdate.manga.source == null
+        ? context.l10n.sourceRemoved
+        : downloadUpdate.toDisplayName(context),
+    DownloadState.FINISHED => downloadUpdate.toDisplayName(context),
+    DownloadState.$unknown => throw UnimplementedError(),
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -139,6 +150,12 @@ class DownloadProgressListTile extends HookConsumerWidget {
     final pointer = useRef(Offset.zero);
     final downloadUpdate = ref.watch(downloadsFromIdProvider(chapterId));
     if (downloadUpdate == null) return const SizedBox.shrink();
+    final liveProgress = ref.watch(
+      downloadsProgressProvider.select(
+        (progressByChapter) =>
+            progressByChapter[chapterId] ?? downloadUpdate.progress,
+      ),
+    );
     final colorScheme = context.theme.colorScheme;
     final isError = downloadUpdate.state == DownloadState.ERROR;
     final isDownloading = downloadUpdate.state == DownloadState.DOWNLOADING;
@@ -309,7 +326,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                                 width: 220,
                                 child: LinearProgressIndicator(
                                   minHeight: 4,
-                                  value: downloadUpdate.progress,
+                                  value: liveProgress,
                                 ),
                               ),
                             ),
@@ -320,7 +337,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                     Expanded(
                       flex: 2,
                       child: Text(
-                        _stateText(context, downloadUpdate),
+                        _stateText(context, downloadUpdate, liveProgress),
                         textAlign: TextAlign.right,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -394,7 +411,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               Text(
-                _stateText(context, downloadUpdate),
+                _stateText(context, downloadUpdate, liveProgress),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -444,7 +461,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
             padding: const EdgeInsets.only(left: 72, right: 16),
             child: LinearProgressIndicator(
               minHeight: 2,
-              value: downloadUpdate.progress,
+              value: liveProgress,
             ),
           ),
       ],

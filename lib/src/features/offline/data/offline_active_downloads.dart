@@ -4,6 +4,9 @@
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../../global_providers/global_providers.dart';
+import 'offline_download_providers.dart';
+import 'offline_queue_limits.dart';
 import 'offline_repository.dart';
 
 class OfflineActiveDownload {
@@ -40,5 +43,41 @@ final offlineActiveDownloadsProvider =
                   chapterName: row.chapter.name,
                 ),
             ],
+          );
+    });
+
+class OfflineQueueLimitStatus {
+  const OfflineQueueLimitStatus({
+    required this.pending,
+    required this.maxQueued,
+  });
+
+  final int pending;
+  final int maxQueued;
+
+  bool get overflow => maxQueued > 0 && pending > maxQueued;
+}
+
+/// Pending queue size vs the configured device cap for the trim banner.
+final offlineQueueLimitProvider =
+    StreamProvider<OfflineQueueLimitStatus>((ref) {
+      if (!ref.watch(offlineActiveProvider)) {
+        return Stream.value(
+          const OfflineQueueLimitStatus(pending: 0, maxQueued: 0),
+        );
+      }
+      final prefs = ref.watch(sharedPreferencesProvider);
+      final maxQueued = queueMaxChaptersOf(prefs);
+      if (maxQueued <= 0) {
+        return Stream.value(
+          OfflineQueueLimitStatus(pending: 0, maxQueued: maxQueued),
+        );
+      }
+      return ref
+          .watch(offlineDatabaseProvider)
+          .watchPendingCount()
+          .map(
+            (pending) =>
+                OfflineQueueLimitStatus(pending: pending, maxQueued: maxQueued),
           );
     });
