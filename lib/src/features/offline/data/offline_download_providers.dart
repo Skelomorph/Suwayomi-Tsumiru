@@ -35,7 +35,6 @@ import '../../library/data/category_repository.dart';
 import '../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
-import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/updates/updates_row_patch.dart';
@@ -78,6 +77,7 @@ import 'offline_series_entry.dart';
 import 'offline_settings_providers.dart';
 import 'offline_storage_identity.dart';
 import 'reconcile_types.dart';
+import 'server_download_budget.dart';
 
 part 'offline_download_providers.g.dart';
 
@@ -306,9 +306,9 @@ Future<void> saveChapterToDeviceWithContainer(
       if (!serverHasIt) {
         await verifyDownloadPermission(read);
         if (!current()) return;
-        await read(
-          downloadsRepositoryProvider,
-        ).addChaptersBatchToDownloadQueue([chapterId]);
+        await enqueueServerDownloadBatch(read, [
+          chapterId,
+        ], userInitiated: true);
         if (!current()) return;
       }
       // Adoption is best-effort: the active worker may hold the storage lock, but queueing remains valid.
@@ -861,9 +861,7 @@ Future<void> _resolveReadDeletes(
           downloadProtectionWindow:
               read(localDownloadProtectionWindowProvider) ?? false,
           enqueueServerDownload: (ids) async {
-            await read(
-              downloadsRepositoryProvider,
-            ).addChaptersBatchToDownloadQueue(ids);
+            await enqueueServerDownloadBatch(read, ids);
             awaitingServerDownloads.add(mangaId);
             await persistAwaitingServerDownloads(read);
           },
@@ -1927,7 +1925,6 @@ Future<void> _reconcileAccountManga(
   final manager = read(offlineDownloadManagerProvider);
   final coordinator = read(offlineDownloadCoordinatorProvider);
   if (manager == null || coordinator == null) return;
-  final downloads = read(downloadsRepositoryProvider);
   final background = read(backgroundDownloadControllerProvider);
   final starter = read(downloadStarterProvider);
   final preferences = read(sharedPreferencesProvider);
@@ -1992,7 +1989,7 @@ Future<void> _reconcileAccountManga(
         if (!current()) throw StateError('Authentication session changed');
         await verifyDownloadPermission(read);
         if (!current()) throw StateError('Authentication session changed');
-        await downloads.addChaptersBatchToDownloadQueue(ids);
+        await enqueueServerDownloadBatch(read, ids);
         if (!current()) throw StateError('Authentication session changed');
         awaitingServerDownloads.add(mangaId);
         offlineCatchUpActivity.changed();

@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,12 +28,13 @@ final webAuthBlockedProvider = Provider<bool>(
       ),
 );
 
-class ServerUnreachableView extends ConsumerWidget {
+class ServerUnreachableView extends ConsumerStatefulWidget {
   const ServerUnreachableView({
     super.key,
     this.onRetry,
     this.offlineEscape = false,
     this.webNotFoundVerdict = false,
+    this.autoRetry = true,
   });
 
   final VoidCallback? onRetry;
@@ -41,8 +44,41 @@ class ServerUnreachableView extends ConsumerWidget {
 
   final bool webNotFoundVerdict;
 
+  /// Re-attempt transient connection failures without requiring a manual tap.
+  final bool autoRetry;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ServerUnreachableView> createState() =>
+      _ServerUnreachableViewState();
+}
+
+class _ServerUnreachableViewState extends ConsumerState<ServerUnreachableView> {
+  Timer? _retryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoRetry && widget.onRetry != null) {
+      _retryTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+        if (!mounted) return;
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+        widget.onRetry?.call();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onRetry = widget.onRetry;
+    final offlineEscape = widget.offlineEscape;
+    final webNotFoundVerdict = widget.webNotFoundVerdict;
     // Gate outside the button so a hidden child cannot reserve Column spacing.
     final hasCatalog =
         ref.watch(offlineCatalogAvailableProvider).value ?? false;

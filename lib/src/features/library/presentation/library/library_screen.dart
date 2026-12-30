@@ -113,9 +113,8 @@ bool _useTabs(LibraryGroupStyle style, bool showAllCategories) =>
     style == LibraryGroupStyle.tabs || !showAllCategories;
 
 Widget _organizerButton() => Builder(
-  builder: (context) => LibraryOrganizerButton(
-    onPressed: () => _openLibraryOrganizer(context),
-  ),
+  builder: (context) =>
+      LibraryOrganizerButton(onPressed: () => _openLibraryOrganizer(context)),
 );
 
 Widget _libraryPageLayout(Widget? tabStrip, Widget child) =>
@@ -291,12 +290,15 @@ class LibraryScreen extends HookConsumerWidget {
       if (current != AppLifecycleState.resumed) return;
       final since = backgroundedAt.value;
       backgroundedAt.value = null;
+      final manuallyOffline = ref.read(viewOfflineNowProvider);
+      if (ref.read(serverUnreachableProvider) && !manuallyOffline) {
+        // Retry automatically when the app returns instead of waiting for Refresh.
+        ref.read(serverUnreachableProvider.notifier).set(false);
+      }
       if (shouldRefreshLibraryOnResume(
         backgroundedAt: since,
         now: libraryResumeClock(),
-        offline:
-            ref.read(viewOfflineNowProvider) ||
-            ref.read(serverUnreachableProvider),
+        offline: manuallyOffline,
         needsReauth: ref.read(needsReauthProvider),
       )) {
         ref.invalidate(libraryMangaListProvider);
@@ -308,7 +310,6 @@ class LibraryScreen extends HookConsumerWidget {
         : _GroupedLibraryScreen(groupType: groupType);
   }
 }
-
 
 /// Refreshes the library after a watched SyncYomi sync may have changed entries or categories.
 void _refreshLibraryAfterSync(WidgetRef ref) {
@@ -343,7 +344,8 @@ void _openLibraryOrganizer(BuildContext context) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: context.theme.bottomSheetTheme.shape ??
+      shape:
+          context.theme.bottomSheetTheme.shape ??
           RoundedRectangleBorder(borderRadius: KBorderRadius.rT16.radius),
       clipBehavior: Clip.hardEdge,
       builder: (_) => const LibraryMangaOrganizer(),
@@ -383,7 +385,8 @@ Widget _emptyLibraryTopBarSlot(WidgetRef ref, {required Widget child}) {
         endDrawerEnableOpenDragGesture: false,
         endDrawer: Drawer(
           width: kDrawerWidth,
-          shape: context.theme.drawerTheme.shape ?? const RoundedRectangleBorder(),
+          shape:
+              context.theme.drawerTheme.shape ?? const RoundedRectangleBorder(),
           child: const LibraryMangaOrganizer(),
         ),
         body: Builder(
@@ -431,7 +434,6 @@ bool _useIsSearchBarHidden(
   });
   return isHidden.value;
 }
-
 
 class _DefaultLibraryScreen extends ConsumerWidget {
   const _DefaultLibraryScreen({required this.categoryId});
@@ -498,12 +500,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
             ),
           );
         } else {
-          final tabs = _defaultLibraryTabs(
-            context,
-            ref,
-            data!,
-            style: style,
-          );
+          final tabs = _defaultLibraryTabs(context, ref, data!, style: style);
           final sections = _tabSections(tabs);
           return DefaultTabController(
             // Recreate the controller when categories change; active drags must not retain disposed animations.
@@ -525,7 +522,8 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       title: phone || !showSearch
                           ? _LibraryTitle(sections: sections)
                           : SizedBox(
-                              width: context.windowSizeClass >=
+                              width:
+                                  context.windowSizeClass >=
                                       WindowSizeClass.expanded
                                   ? context.widthScale(scale: .5)
                                   : null,
@@ -565,7 +563,9 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                               ] else
                                 IconButton(
                                   onPressed: () => searchToggled.value = true,
-                                  icon: const Icon(FluentIcons.search_24_regular),
+                                  icon: const Icon(
+                                    FluentIcons.search_24_regular,
+                                  ),
                                 ),
                               _organizerButton(),
                               SyncYomiSyncButton(
@@ -578,8 +578,9 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                     getCategory: () =>
                                         useTabs && tabs.isNotEmpty
                                         ? tabs[DefaultTabController.of(
-                                            context,
-                                          ).index].category
+                                                context,
+                                              ).index]
+                                              .category
                                         : null,
                                     showDuplicatesButton: true,
                                   );
@@ -590,7 +591,8 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
               endDrawerEnableOpenDragGesture: false,
               endDrawer: Drawer(
                 width: kDrawerWidth,
-                shape: context.theme.drawerTheme.shape ??
+                shape:
+                    context.theme.drawerTheme.shape ??
                     const RoundedRectangleBorder(),
                 child: const LibraryMangaOrganizer(),
               ),
@@ -628,55 +630,57 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       trailing.length,
                     ),
                     child: _libraryBody(
-                    ref,
-                    header: topBar
-                        ? tabStrip
-                        : desktop
-                        ? _desktopLibraryHeader(
-                            onOpenOrganizer: () =>
-                                _openLibraryOrganizer(bodyContext),
-                            trailing: trailing,
-                            tabStrip: tabStrip,
-                          )
-                        : showTabBar && tabs.length.isGreaterThan(1)
-                        ? TabBar(
-                            isScrollable: true,
-                            tabs: tabs
-                                .map((e) => _CategoryTab(id: e.id, name: e.name))
-                                .toList(),
-                            dividerColor: Colors.transparent,
-                          )
-                        : null,
-                _groupedBody(
-                  useTabs: useTabs,
-                  sections: sections,
-                  byCategory: true,
-                  showCounts: showCounts,
-                  tabViews: () => tabs.map((e) {
-                    final content = CategoryMangaList(
-                      key: ValueKey(e.id),
-                      categoryId: e.id,
-                    );
-                    return showInlineHeaders
-                        ? _PagedSection(
+                      ref,
+                      header: topBar
+                          ? tabStrip
+                          : desktop
+                          ? _desktopLibraryHeader(
+                              onOpenOrganizer: () =>
+                                  _openLibraryOrganizer(bodyContext),
+                              trailing: trailing,
+                              tabStrip: tabStrip,
+                            )
+                          : showTabBar && tabs.length.isGreaterThan(1)
+                          ? TabBar(
+                              isScrollable: true,
+                              tabs: tabs
+                                  .map(
+                                    (e) => _CategoryTab(id: e.id, name: e.name),
+                                  )
+                                  .toList(),
+                              dividerColor: Colors.transparent,
+                            )
+                          : null,
+                      _groupedBody(
+                        useTabs: useTabs,
+                        sections: sections,
+                        byCategory: true,
+                        showCounts: showCounts,
+                        tabViews: () => tabs.map((e) {
+                          final content = CategoryMangaList(
                             key: ValueKey(e.id),
-                            section: (id: e.id, name: e.name),
-                            byCategory: true,
-                            showCount: showCounts,
-                            child: content,
-                          )
-                        : content;
-                  }).toList(),
+                            categoryId: e.id,
+                          );
+                          return showInlineHeaders
+                              ? _PagedSection(
+                                  key: ValueKey(e.id),
+                                  section: (id: e.id, name: e.name),
+                                  byCategory: true,
+                                  showCount: showCounts,
+                                  child: content,
+                                )
+                              : content;
+                        }).toList(),
+                      ),
                     ),
-                  ),
-                );
+                  );
                   return _TabSelectionScope(
                     tabs: tabs,
                     selected: selectedId,
                     child: _libraryPageLayout(tabStrip, slot),
                   );
-              },
-            ),
+                },
+              ),
             ),
           );
         }
@@ -761,16 +765,10 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
         final showCounts = ref
             .watch(categoryNumberOfItemsProvider)
             .ifNull(false);
-        final tabs = _defaultLibraryTabs(
-          context,
-          ref,
-          data!,
-          style: style,
-        );
+        final tabs = _defaultLibraryTabs(context, ref, data!, style: style);
         final sections = _tabSections(tabs);
         final showTabs =
-            tabs.length > 1 &&
-            (eInkTabs || _showTabBar(style, categoryTabsOn));
+            tabs.length > 1 && (eInkTabs || _showTabBar(style, categoryTabsOn));
         final desktop = context.usesDesktopShell;
         final topBar = showsMergedTopBar(context);
         final phone = context.windowSizeClass == WindowSizeClass.compact;
@@ -793,7 +791,8 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
             endDrawerEnableOpenDragGesture: false,
             endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: context.theme.drawerTheme.shape ??
+              shape:
+                  context.theme.drawerTheme.shape ??
                   const RoundedRectangleBorder(),
               child: const LibraryMangaOrganizer(),
             ),
@@ -855,107 +854,114 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                             pinned: true,
                             delegate: _SliverFixedHeaderDelegate(
                               height: tabStrip != null ? 64 + 44 : 64,
-                        child: _desktopLibraryHeader(
-                          onOpenOrganizer: () =>
-                              _openLibraryOrganizer(bodyContext),
-                          trailing: trailing,
-                          tabStrip: tabStrip,
+                              child: _desktopLibraryHeader(
+                                onOpenOrganizer: () =>
+                                    _openLibraryOrganizer(bodyContext),
+                                trailing: trailing,
+                                tabStrip: tabStrip,
+                              ),
+                            ),
+                          ),
+                        ];
+                      }
+                      return [
+                        SliverAppBar(
+                          pinned: true,
+                          floating: false,
+                          title: phone || !isSearchBarHidden
+                              ? _LibraryTitle(sections: sections)
+                              : const _LibrarySearchBar(inAppBar: true),
+                          bottom: phone
+                              ? const PhoneSearchBoxBottom(
+                                  origin: PhoneSearchOrigin.library,
+                                )
+                              : null,
+                          actions: [
+                            _organizerButton(),
+                            SyncYomiSyncButton(
+                              onSynced: () => _refreshLibraryAfterSync(ref),
+                            ),
+                            Builder(
+                              builder: (context) {
+                                return UpdateStatusPopupMenu(
+                                  // Section headers and All have no single category, so update the whole library.
+                                  getCategory: () => useTabs && tabs.isNotEmpty
+                                      ? tabs[DefaultTabController.of(
+                                              context,
+                                            ).index]
+                                            .category
+                                      : null,
+                                  showDuplicatesButton: true,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                        if (!phone)
+                          SliverToBoxAdapter(
+                            child: KeyedSubtree(
+                              key: searchBarKey,
+                              child: const _LibrarySearchBar(inAppBar: false),
+                            ),
+                          ),
+                      ];
+                    },
+                    // Remove the status-bar inset inside the body MediaQuery; header slivers already consume it.
+                    body: Builder(
+                      builder: (context) => MediaQuery.removePadding(
+                        context: context,
+                        removeTop: true,
+                        child: _libraryBody(
+                          ref,
+                          header: !desktop && !topBar && showTabs
+                              ? TabBar(
+                                  isScrollable: true,
+                                  tabs: tabs
+                                      .map(
+                                        (e) => _CategoryTab(
+                                          id: e.id,
+                                          name: e.name,
+                                        ),
+                                      )
+                                      .toList(),
+                                  dividerColor: Colors.transparent,
+                                )
+                              : null,
+                          _groupedBody(
+                            useTabs: useTabs,
+                            sections: sections,
+                            byCategory: true,
+                            showCounts: showCounts,
+                            tabViews: () => tabs.map((e) {
+                              final content = CategoryMangaList(
+                                key: ValueKey(e.id),
+                                categoryId: e.id,
+                              );
+                              return showInlineHeaders
+                                  ? _PagedSection(
+                                      key: ValueKey(e.id),
+                                      section: (id: e.id, name: e.name),
+                                      byCategory: true,
+                                      showCount: showCounts,
+                                      child: content,
+                                    )
+                                  : content;
+                            }).toList(),
+                          ),
                         ),
                       ),
                     ),
-                  ];
-                }
-                return [
-                  SliverAppBar(
-                    pinned: true,
-                    floating: false,
-                    title: phone || !isSearchBarHidden
-                        ? _LibraryTitle(sections: sections)
-                        : const _LibrarySearchBar(inAppBar: true),
-                    bottom: phone
-                        ? const PhoneSearchBoxBottom(
-                            origin: PhoneSearchOrigin.library,
-                          )
-                        : null,
-                    actions: [
-                      _organizerButton(),
-                      SyncYomiSyncButton(
-                        onSynced: () => _refreshLibraryAfterSync(ref),
-                      ),
-                      Builder(
-                        builder: (context) {
-                          return UpdateStatusPopupMenu(
-                            // Section headers and All have no single category, so update the whole library.
-                            getCategory: () => useTabs && tabs.isNotEmpty
-                                ? tabs[DefaultTabController.of(context).index]
-                                    .category
-                                : null,
-                            showDuplicatesButton: true,
-                          );
-                        },
-                      ),
-                    ],
                   ),
-                  if (!phone)
-                    SliverToBoxAdapter(
-                      child: KeyedSubtree(
-                        key: searchBarKey,
-                        child: const _LibrarySearchBar(inAppBar: false),
-                      ),
-                    ),
-                ];
-              },
-              // Remove the status-bar inset inside the body MediaQuery; header slivers already consume it.
-              body: Builder(
-                builder: (context) => MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  child: _libraryBody(
-                    ref,
-                    header: !desktop && !topBar && showTabs
-                        ? TabBar(
-                            isScrollable: true,
-                            tabs: tabs
-                                .map((e) => _CategoryTab(id: e.id, name: e.name))
-                                .toList(),
-                            dividerColor: Colors.transparent,
-                          )
-                        : null,
-                    _groupedBody(
-                      useTabs: useTabs,
-                      sections: sections,
-                      byCategory: true,
-                      showCounts: showCounts,
-                      tabViews: () => tabs.map((e) {
-                        final content = CategoryMangaList(
-                          key: ValueKey(e.id),
-                          categoryId: e.id,
-                        );
-                        return showInlineHeaders
-                            ? _PagedSection(
-                                key: ValueKey(e.id),
-                                section: (id: e.id, name: e.name),
-                                byCategory: true,
-                                showCount: showCounts,
-                                child: content,
-                              )
-                            : content;
-                      }).toList(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
+                );
                 return _TabSelectionScope(
                   tabs: tabs,
                   selected: selectedId,
                   child: _libraryPageLayout(tabStrip, slot),
                 );
-        },
-      ),
-    ),
-  );
+              },
+            ),
+          ),
+        );
       },
       refresh: () {
         ref.read(viewOfflineNowProvider.notifier).set(false);
@@ -974,7 +980,6 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
     );
   }
 }
-
 
 class _GroupedLibraryScreen extends ConsumerWidget {
   const _GroupedLibraryScreen({required this.groupType});
@@ -1055,7 +1060,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                     title: phone || !showSearch
                         ? _LibraryTitle(sections: _groupSections(tabs))
                         : SizedBox(
-                            width: context.windowSizeClass >=
+                            width:
+                                context.windowSizeClass >=
                                     WindowSizeClass.expanded
                                 ? context.widthScale(scale: .5)
                                 : null,
@@ -1104,14 +1110,15 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                                   const MigrationSourcePickerRoute().push(
                                     context,
                                   ),
-                              icon: const Icon(FluentIcons.arrow_swap_24_regular),
+                              icon: const Icon(
+                                FluentIcons.arrow_swap_24_regular,
+                              ),
                             ),
                             _organizerButton(),
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
-                                    popUpAnimationStyle:
-                                        context.motionStyle,
+                                    popUpAnimationStyle: context.motionStyle,
                                     icon: const Icon(
                                       FluentIcons.more_vertical_24_regular,
                                     ),
@@ -1124,9 +1131,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                                         child: ChapterMenuRow(
                                           icon: FluentIcons
                                               .arrow_shuffle_24_regular,
-                                          label: context
-                                              .l10n
-                                              .openRandomEntry,
+                                          label: context.l10n.openRandomEntry,
                                         ),
                                       ),
                                     ],
@@ -1140,7 +1145,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
             endDrawerEnableOpenDragGesture: false,
             endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: context.theme.drawerTheme.shape ??
+              shape:
+                  context.theme.drawerTheme.shape ??
                   const RoundedRectangleBorder(),
               child: const LibraryMangaOrganizer(),
             ),
@@ -1199,34 +1205,34 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                             dividerColor: Colors.transparent,
                           )
                         : null,
-              _groupedBody(
-                useTabs: useTabs,
-                sections: _groupSections(tabs),
-                byCategory: false,
-                showCounts: showCounts,
-                tabViews: () => tabs.map((t) {
-                  final content = _GroupedMangaList(
-                    key: ValueKey(t.id),
-                    tabId: t.id,
-                  );
-                  return showInlineHeaders
-                      ? _PagedSection(
+                    _groupedBody(
+                      useTabs: useTabs,
+                      sections: _groupSections(tabs),
+                      byCategory: false,
+                      showCounts: showCounts,
+                      tabViews: () => tabs.map((t) {
+                        final content = _GroupedMangaList(
                           key: ValueKey(t.id),
-                          section: (id: t.id, name: t.name),
-                          byCategory: false,
-                          showCount: showCounts,
-                          child: content,
-                        )
-                      : content;
-                }).toList(),
-              ),
-            ),
-          );
+                          tabId: t.id,
+                        );
+                        return showInlineHeaders
+                            ? _PagedSection(
+                                key: ValueKey(t.id),
+                                section: (id: t.id, name: t.name),
+                                byCategory: false,
+                                showCount: showCounts,
+                                child: content,
+                              )
+                            : content;
+                      }).toList(),
+                    ),
+                  ),
+                );
                 return _libraryPageLayout(tabStrip, slot);
-        },
-      ),
-    ),
-  );
+              },
+            ),
+          ),
+        );
       },
       refresh: () {
         ref.read(viewOfflineNowProvider.notifier).set(false);
@@ -1317,7 +1323,8 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
             endDrawerEnableOpenDragGesture: false,
             endDrawer: Drawer(
               width: kDrawerWidth,
-              shape: context.theme.drawerTheme.shape ??
+              shape:
+                  context.theme.drawerTheme.shape ??
                   const RoundedRectangleBorder(),
               child: const LibraryMangaOrganizer(),
             ),
@@ -1372,36 +1379,36 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                             pinned: true,
                             delegate: _SliverFixedHeaderDelegate(
                               height: tabStrip != null ? 64 + 44 : 64,
-                        child: _desktopLibraryHeader(
-                          onOpenOrganizer: () =>
-                              _openLibraryOrganizer(bodyContext),
-                          trailing: trailing,
-                          tabStrip: tabStrip,
-                        ),
-                      ),
-                    ),
-                  ];
-                }
-                return [
-                  SliverAppBar(
-                    pinned: true,
-                    floating: false,
-                    title: phone || !isSearchBarHidden
-                        ? _LibraryTitle(sections: _groupSections(tabs))
-                        : const _LibrarySearchBar(inAppBar: true),
-                    bottom: phone
-                        ? const PhoneSearchBoxBottom(
-                            origin: PhoneSearchOrigin.library,
-                          )
-                        : null,
-                    actions: [
-                      if (einkMode) _einkLibraryRefreshButton(context, ref),
-                      _organizerButton(),
+                              child: _desktopLibraryHeader(
+                                onOpenOrganizer: () =>
+                                    _openLibraryOrganizer(bodyContext),
+                                trailing: trailing,
+                                tabStrip: tabStrip,
+                              ),
+                            ),
+                          ),
+                        ];
+                      }
+                      return [
+                        SliverAppBar(
+                          pinned: true,
+                          floating: false,
+                          title: phone || !isSearchBarHidden
+                              ? _LibraryTitle(sections: _groupSections(tabs))
+                              : const _LibrarySearchBar(inAppBar: true),
+                          bottom: phone
+                              ? const PhoneSearchBoxBottom(
+                                  origin: PhoneSearchOrigin.library,
+                                )
+                              : null,
+                          actions: [
+                            if (einkMode)
+                              _einkLibraryRefreshButton(context, ref),
+                            _organizerButton(),
                             Consumer(
                               builder: (context, ref, _) =>
                                   PopupMenuButton<void>(
-                                    popUpAnimationStyle:
-                                        context.motionStyle,
+                                    popUpAnimationStyle: context.motionStyle,
                                     icon: const Icon(
                                       FluentIcons.more_vertical_24_regular,
                                     ),
@@ -1414,80 +1421,83 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                                         child: ChapterMenuRow(
                                           icon: FluentIcons
                                               .arrow_shuffle_24_regular,
-                                          label: context
-                                              .l10n
-                                              .openRandomEntry,
+                                          label: context.l10n.openRandomEntry,
                                         ),
                                       ),
                                     ],
                                   ),
                             ),
-                      SyncYomiSyncButton(
-                        onSynced: () => _refreshLibraryAfterSync(ref),
-                      ),
-                    ],
-                  ),
-                  if (!phone)
-                    SliverToBoxAdapter(
-                      child: KeyedSubtree(
-                        key: searchBarKey,
-                        child: const _LibrarySearchBar(inAppBar: false),
-                      ),
-                    ),
-                ];
-              },
-              // Remove the body's status-bar inset; header slivers already consume it.
-              body: Builder(
-                builder: (context) => MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  child: _libraryBody(
-                    ref,
-                    grouped: true,
-                    header:
-                        !desktop && !topBar && showTabBar && tabs.length > 1
-                        ? TabBar(
-                            isScrollable: true,
-                            tabs: tabs
-                                .map(
-                                  (t) =>
-                                      _GroupTab(tab: t, showCount: showCounts),
+                            SyncYomiSyncButton(
+                              onSynced: () => _refreshLibraryAfterSync(ref),
+                            ),
+                          ],
+                        ),
+                        if (!phone)
+                          SliverToBoxAdapter(
+                            child: KeyedSubtree(
+                              key: searchBarKey,
+                              child: const _LibrarySearchBar(inAppBar: false),
+                            ),
+                          ),
+                      ];
+                    },
+                    // Remove the body's status-bar inset; header slivers already consume it.
+                    body: Builder(
+                      builder: (context) => MediaQuery.removePadding(
+                        context: context,
+                        removeTop: true,
+                        child: _libraryBody(
+                          ref,
+                          grouped: true,
+                          header:
+                              !desktop &&
+                                  !topBar &&
+                                  showTabBar &&
+                                  tabs.length > 1
+                              ? TabBar(
+                                  isScrollable: true,
+                                  tabs: tabs
+                                      .map(
+                                        (t) => _GroupTab(
+                                          tab: t,
+                                          showCount: showCounts,
+                                        ),
+                                      )
+                                      .toList(),
+                                  dividerColor: Colors.transparent,
                                 )
-                                .toList(),
-                            dividerColor: Colors.transparent,
-                          )
-                        : null,
-                    _groupedBody(
-                      useTabs: useTabs,
-                      sections: _groupSections(tabs),
-                      byCategory: false,
-                      showCounts: showCounts,
-                      tabViews: () => tabs.map((t) {
-                        final content = _GroupedMangaList(
-                          key: ValueKey(t.id),
-                          tabId: t.id,
-                        );
-                        return showInlineHeaders
-                            ? _PagedSection(
+                              : null,
+                          _groupedBody(
+                            useTabs: useTabs,
+                            sections: _groupSections(tabs),
+                            byCategory: false,
+                            showCounts: showCounts,
+                            tabViews: () => tabs.map((t) {
+                              final content = _GroupedMangaList(
                                 key: ValueKey(t.id),
-                                section: (id: t.id, name: t.name),
-                                byCategory: false,
-                                showCount: showCounts,
-                                child: content,
-                              )
-                            : content;
-                      }).toList(),
+                                tabId: t.id,
+                              );
+                              return showInlineHeaders
+                                  ? _PagedSection(
+                                      key: ValueKey(t.id),
+                                      section: (id: t.id, name: t.name),
+                                      byCategory: false,
+                                      showCount: showCounts,
+                                      child: content,
+                                    )
+                                  : content;
+                            }).toList(),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-          );
+                );
                 return _libraryPageLayout(tabStrip, slot);
-        },
-      ),
-    ),
-  );
+              },
+            ),
+          ),
+        );
       },
       refresh: () {
         ref.read(viewOfflineNowProvider.notifier).set(false);
@@ -1508,7 +1518,6 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
     );
   }
 }
-
 
 /// Counts use the filtered list, including offline data, rather than server totalCount.
 class _CategoryTab extends ConsumerWidget {
@@ -1585,8 +1594,9 @@ class _PagedSection extends ConsumerWidget {
           width: double.infinity,
           color: context.theme.colorScheme.surface,
           alignment: AlignmentDirectional.centerStart,
-          padding: const EdgeInsets.symmetric(horizontal: 8)
-              .onDesktopPageLine(context),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 8,
+          ).onDesktopPageLine(context),
           child: Text(
             title,
             overflow: TextOverflow.ellipsis,

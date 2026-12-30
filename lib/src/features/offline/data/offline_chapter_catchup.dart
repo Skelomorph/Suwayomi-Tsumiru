@@ -15,7 +15,6 @@ import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/logger/logger.dart';
 import '../../auth/data/auth_credentials_store.dart';
-import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
@@ -33,7 +32,7 @@ import 'offline_repository.dart';
 import 'offline_runtime_storage.dart';
 import 'offline_storage_identity.dart';
 import 'offline_types.dart';
-
+import 'server_download_budget.dart';
 
 // Feed-page budget; unreached watermarks fall back to a full keep-rule pass.
 const _maxCatchUpPages = 3;
@@ -672,9 +671,7 @@ Future<bool> _reconcileTracked(
           enqueueServerDownload: (ids) async {
             if (!current()) throw StateError('Authentication session changed');
             try {
-              await container
-                  .read(downloadsRepositoryProvider)
-                  .addChaptersBatchToDownloadQueue(ids);
+              await enqueueServerDownloadBatch(container.read, ids);
               // Failed enqueues create no drain edge to retry an obligation.
               if (!current()) {
                 throw StateError('Authentication session changed');
