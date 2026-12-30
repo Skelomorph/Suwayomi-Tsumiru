@@ -161,6 +161,7 @@ class ServerImage extends HookConsumerWidget {
     this.fallbackImageUrl,
     this.coverVersion,
     this.fallbackCoverVersion,
+    this.animate = true,
   });
 
   final String? localFilePath;
@@ -172,6 +173,9 @@ class ServerImage extends HookConsumerWidget {
 
   /// Version for [fallbackImageUrl]; the primary [coverVersion] is null for custom covers.
   final String? fallbackCoverVersion;
+
+  /// Fade thumbnails in/out while loading. Disable for dense scrolling lists/grids.
+  final bool animate;
   final Size? size;
   final BoxFit? fit;
   final bool appendApiToUrl;
@@ -696,7 +700,7 @@ class ServerImage extends HookConsumerWidget {
       );
     }
 
-    final fadeDuration = context.reduceMotion
+    final fadeDuration = !animate || context.reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 150);
 
@@ -730,19 +734,32 @@ class ServerImage extends HookConsumerWidget {
             width: size?.width,
             height: size?.height,
             fit: fit ?? BoxFit.cover,
-            frameBuilder: coverFadeFrameBuilder(
-              fadeDuration,
-              (ctx) => finalProgressIndicatorBuilder(
-                ctx,
-                fetchUrl,
-                DownloadProgress(fetchUrl, null, 0),
-              ),
-              hasShownFrame: () => loadedCoverKey.value == imageKey,
-              onFrameShown: () {
-                failed.value = false;
-                loadedCoverKey.value = imageKey;
-              },
-            ),
+            frameBuilder: animate && fadeDuration > Duration.zero
+                ? coverFadeFrameBuilder(
+                    fadeDuration,
+                    (ctx) => finalProgressIndicatorBuilder(
+                      ctx,
+                      fetchUrl,
+                      DownloadProgress(fetchUrl, null, 0),
+                    ),
+                    hasShownFrame: () => loadedCoverKey.value == imageKey,
+                    onFrameShown: () {
+                      failed.value = false;
+                      loadedCoverKey.value = imageKey;
+                    },
+                  )
+                : (ctx, child, frame, wasSync) {
+                    if (frame == null && !wasSync) {
+                      return finalProgressIndicatorBuilder(
+                        ctx,
+                        fetchUrl,
+                        DownloadProgress(fetchUrl, null, 0),
+                      );
+                    }
+                    failed.value = false;
+                    loadedCoverKey.value = imageKey;
+                    return child;
+                  },
             errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
           ),
         ),

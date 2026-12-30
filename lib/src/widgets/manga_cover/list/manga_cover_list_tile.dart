@@ -145,6 +145,7 @@ class _MangaCoverListTileState extends State<MangaCoverListTile> {
                       coverVersion: widget.manga.coverVersion,
                       fallbackCoverVersion:
                           widget.manga.thumbnailUrlLastFetched,
+                      animate: false,
                       memCacheWidth: (kCompactCoverWidth *
                               widget.scale *
                               MediaQuery.devicePixelRatioOf(context))

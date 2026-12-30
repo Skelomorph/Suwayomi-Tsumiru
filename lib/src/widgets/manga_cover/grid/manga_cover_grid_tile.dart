@@ -446,6 +446,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
                 )
               : null,
           decodeToCover: !freeform,
+          animate: false,
           // Match shimmer to cover geometry so decoded art does not shift the grid.
           progressIndicatorBuilder: freeform
               ? (context, url, progress) => const _FreeformCoverPlaceholder()

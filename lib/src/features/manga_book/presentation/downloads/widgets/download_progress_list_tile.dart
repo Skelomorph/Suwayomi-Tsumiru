@@ -188,6 +188,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
           imageUrl: downloadUpdate.manga.thumbnailUrl ?? '',
           size: const Size(40, 56),
           fit: BoxFit.cover,
+          animate: false,
         ),
       ),
     );

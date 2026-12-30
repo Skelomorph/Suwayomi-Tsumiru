@@ -1642,7 +1642,34 @@ Stream<List<OfflineSeriesEntry>> offlineSeries(Ref ref) {
       return b.manga.keepRule.index.compareTo(a.manga.keepRule.index);
     });
     return sorted;
-  });
+  }).distinct(_sameOfflineSeries);
+}
+
+bool _sameOfflineSeries(
+  List<OfflineSeriesEntry> a,
+  List<OfflineSeriesEntry> b,
+) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (x.downloaded != y.downloaded ||
+        x.inFlight != y.inFlight ||
+        x.bytes != y.bytes ||
+        x.failed != y.failed ||
+        x.manga.id != y.manga.id ||
+        x.manga.title != y.manga.title ||
+        x.manga.thumbnailUrl != y.manga.thumbnailUrl ||
+        x.manga.thumbnailUrlLastFetched !=
+            y.manga.thumbnailUrlLastFetched ||
+        x.manga.thumbnailRelPath != y.manga.thumbnailRelPath ||
+        x.manga.keepRule != y.manga.keepRule ||
+        x.manga.keepUnreadCount != y.manga.keepUnreadCount) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// Keeps downloaded chapters, drops unfinished work, and disables the rule.

@@ -121,8 +121,11 @@ class MangaBadgesRow extends ConsumerWidget {
         ref.watch(noNewChaptersThresholdMonthsProvider).ifNull(3);
     final onDevice =
         ref.watch(onDeviceBadgeProvider).ifNull(true) &&
-        (ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{})
-            .contains(manga.id);
+        ref.watch(
+          offlineDeviceMangaIdsProvider.select(
+            (ids) => (ids.value ?? const <int>{}).contains(manga.id),
+          ),
+        );
 
     final source = manga.source;
     final isLocal = source?.lang == kLocalSourceLang;
@@ -824,6 +827,7 @@ class _SourceIcon extends StatelessWidget {
           child: ServerImage(
             imageUrl: iconUrl,
             size: Size.square(size),
+            animate: false,
             // Contain non-square extension icons so the full glyph remains visible.
             fit: BoxFit.contain,
             progressIndicatorBuilder: (_, _, _) =>

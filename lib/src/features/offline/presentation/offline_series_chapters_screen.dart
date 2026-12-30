@@ -57,6 +57,7 @@ class OfflineSeriesChaptersScreen extends ConsumerWidget {
                       fallbackCoverVersion: fallbackCoverVersion,
                       fit: BoxFit.cover,
                       size: const Size(32, 42),
+                      animate: false,
                     )
                   : const Icon(FluentIcons.book_24_regular),
             ),

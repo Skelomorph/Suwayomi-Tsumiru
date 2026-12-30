@@ -120,6 +120,7 @@ Future<void> _startApp() async {
   }
   // 256 MiB is a cache cap, not an allocation, and retains covers across tab switches.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
+  PaintingBinding.instance.imageCache.maximumSize = 2000;
   registerBrandIconsLicense();
   registerInterLicense();
   if (!kIsWeb &&
