@@ -16,6 +16,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 - Offline DB migration 23 resets stale `downloading` rows to `queued`; a trim banner on the On-device tab safely trims excess unpinned queued chapters to the configured cap without deleting downloaded files.
 - `.github/workflows/nightly-prerelease.yml`: nightly `nightly-YYYYMMDD-<sha>` pre-release when commits changed (APKs), keeping the newest two; formal releases remain `v*` only.
 - **Per-source pause + error wording (items 13/14/16):** Server tab shows a Paused sources section (resume, pending count, paused-until) and a per-source menu (Pause 1/3/5/7 days / Resume now); queue error/parked rows show structured server error wording with Retry now; client honors Retry-After on 503 cooldowns; on-device page/chapter concurrency default capped to 1; source summary polling includes paused/pending data with old-server fallback.
+- **Blocked sources, Retry all, keep-rule dedupe (items 6/7a/8):** Server tab shows a **Blocked sources** section with each parked source's reason/retry message and keeps paused/blocked sections visible even when the active queue is empty; failed/stuck rows show a count with a **Retry all** action; automatic keep-rule catch-up skips chapters already in the server queue and skips candidates from parked sources (explicit user downloads still bypass); queue-summary parsing supports servers without `parkedSources` via fallback.
 
 ## 1.8.0-mod.4.2 - 2026-12-30
 
