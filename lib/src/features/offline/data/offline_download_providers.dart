@@ -379,15 +379,19 @@ Future<int> trimOfflineQueueToLimit(WidgetRef ref) async {
   final read = container.read;
   final maxQueued = queueMaxChaptersOf(read(sharedPreferencesProvider));
   if (maxQueued <= 0) return 0;
-  final result = await _trackForegroundWriteResult<int>(read, (current) async {
-    if (!current() || !read(offlineActiveProvider)) return 0;
-    final controller = read(backgroundDownloadControllerProvider);
-    return controller.withOwnership(() async {
-      if (!current()) return 0;
-      return read(offlineDatabaseProvider).trimQueuedToLimit(maxQueued);
-    });
+  final result = await _trackForegroundWriteResult<List<int>>(read, (
+    current,
+  ) async {
+    if (!current() || !read(offlineActiveProvider)) return const <int>[];
+    final removed = await read(
+      offlineDatabaseProvider,
+    ).trimQueuedToLimit(maxQueued);
+    if (!current() || removed.isEmpty) return removed;
+    // Keep the worker's in-memory order in sync without waiting for it to stop.
+    await read(backgroundDownloadControllerProvider).onRemovedMany(removed);
+    return removed;
   });
-  return result ?? 0;
+  return (result ?? const <int>[]).length;
 }
 
 /// LOCAL MOD: Retry every Failed on-device chapter matching [mangaId] (or all series).

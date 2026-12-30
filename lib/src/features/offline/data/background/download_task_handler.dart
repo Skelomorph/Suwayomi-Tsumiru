@@ -350,6 +350,16 @@ class DownloadTaskHandler extends TaskHandler {
         final id = data['chapterId'] as int;
         _cancelled.add(id);
         _queue.remove(id);
+      case 'removeMany':
+        final ids = data['chapterIds'];
+        if (ids is List) {
+          for (final raw in ids) {
+            if (raw is int) {
+              _cancelled.add(raw);
+              _queue.remove(raw);
+            }
+          }
+        }
       case 'setWifiOnly':
         _wifiOnly = data['value'] as bool;
       case 'pause':

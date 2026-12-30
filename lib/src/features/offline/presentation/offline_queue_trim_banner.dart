@@ -77,11 +77,16 @@ class OfflineQueueTrimBanner extends ConsumerWidget {
                         ) ??
                         false;
                     if (!confirmed || !context.mounted) return;
-                    final removed = await trimOfflineQueueToLimit(ref);
-                    if (!context.mounted) return;
-                    ref
-                        .read(toastProvider)
-                        ?.show(context.l10n.modQueueTrimDone(removed));
+                    try {
+                      final removed = await trimOfflineQueueToLimit(ref);
+                      if (!context.mounted) return;
+                      ref
+                          .read(toastProvider)
+                          ?.show(context.l10n.modQueueTrimDone(removed));
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      ref.read(toastProvider)?.showError('$error');
+                    }
                   },
                   child: Text(context.l10n.modQueueTrimAction),
                 ),

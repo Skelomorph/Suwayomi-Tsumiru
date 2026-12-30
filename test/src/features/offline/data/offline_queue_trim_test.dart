@@ -39,7 +39,7 @@ void main() {
     expect(await db.watchPendingCount().first, 6);
     final removed = await db.trimQueuedToLimit(3);
 
-    expect(removed, 3);
+    expect(removed, [3, 4, 5]);
     expect(await db.watchPendingCount().first, 3);
     expect((await db.chapterById(1))!.deviceState, OfflineDeviceState.downloading);
     expect((await db.chapterById(2))!.deviceState, OfflineDeviceState.queued);

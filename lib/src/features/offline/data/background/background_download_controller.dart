@@ -1034,6 +1034,39 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
+  /// Drops many chapters from the worker work order in one update + message.
+  Future<void> onRemovedMany(Iterable<int> chapterIds) async {
+    if (!_isAndroid()) return;
+    final ids = chapterIds.toSet();
+    if (ids.isEmpty) return;
+    await withWorkOrderAdmission(_paths.baseDir, () async {
+      final raw = await _gateway.read(kWorkOrderKey);
+      if (raw == null) return;
+      final data = (jsonDecode(raw) as Map).cast<String, Object?>();
+      data['chapterIds'] = (data['chapterIds'] as List)
+          .where((id) => !ids.contains(id))
+          .toList();
+      final mangaOf = data['mangaIdByChapter'];
+      if (mangaOf is Map) {
+        for (final id in ids) {
+          mangaOf.remove('$id');
+          mangaOf.remove(id);
+        }
+      }
+      final genOf = data['generationByChapter'];
+      if (genOf is Map) {
+        for (final id in ids) {
+          genOf.remove('$id');
+          genOf.remove(id);
+        }
+      }
+      await _gateway.write(kWorkOrderKey, jsonEncode(data));
+    });
+    if (await _gateway.isRunningService) {
+      _gateway.send({'op': 'removeMany', 'chapterIds': ids.toList()});
+    }
+  }
+
   /// Call after bumping drift generation to reject stale completions.
   Future<void> recordChapterDeleted(int chapterId, int newGeneration) async {
     if (!_isAndroid()) return;
