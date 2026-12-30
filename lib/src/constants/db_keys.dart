@@ -143,6 +143,8 @@ enum DBKeys {
   offlineCatalogServerId(null),
   // Newest processed chapter fetchedAt, in epoch seconds.
   offlineCatchUpWatermark(0),
+  // Rotation cursor for the bounded full keep-rule backfill pass.
+  offlineCatchUpBackfillCursor(0),
   // Persist pending device pulls because the watermark already passed their chapters.
   offlineCatchUpAwaitingPull(null),
   offlineLastServerId(null),

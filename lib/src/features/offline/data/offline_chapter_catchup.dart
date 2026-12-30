@@ -36,6 +36,45 @@ import 'server_download_budget.dart';
 
 // Feed-page budget; unreached watermarks fall back to a full keep-rule pass.
 const _maxCatchUpPages = 3;
+// Bounded rotating full keep-rule pass so series outside the Updates window are revisited.
+const _keepRuleBackfillBatchSize = 10;
+
+/// Picks stale keep-rule series first, then rotates through the remaining keep-rule series
+/// without re-processing anything already touched by the feed pass.
+@visibleForTesting
+({Set<int> ids, int nextCursor}) selectKeepRuleBackfill({
+  required Iterable<int> keepRuleManga,
+  required Set<int> alreadyTouched,
+  required Set<int> staleManga,
+  required int cursor,
+  int batchSize = _keepRuleBackfillBatchSize,
+}) {
+  final sorted = keepRuleManga.toSet().toList()..sort();
+  if (sorted.isEmpty || batchSize <= 0) {
+    return (ids: const <int>{}, nextCursor: 0);
+  }
+  final normalized = cursor % sorted.length;
+  final selected = <int>{};
+  for (final id in sorted) {
+    if (selected.length >= batchSize) break;
+    if (!alreadyTouched.contains(id) && staleManga.contains(id)) {
+      selected.add(id);
+    }
+  }
+  var nextCursor = normalized;
+  if (selected.length < batchSize) {
+    var scanned = 0;
+    while (scanned < sorted.length && selected.length < batchSize) {
+      final id = sorted[nextCursor];
+      nextCursor = (nextCursor + 1) % sorted.length;
+      scanned++;
+      if (!alreadyTouched.contains(id) && !selected.contains(id)) {
+        selected.add(id);
+      }
+    }
+  }
+  return (ids: selected, nextCursor: nextCursor);
+}
 
 bool _running = false;
 
@@ -368,11 +407,12 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
   _running = true;
   _changed();
   try {
-    final keepRuleManga = {
+    final keepRuleMangas = [
       for (final m
           in await container.read(offlineDatabaseProvider).libraryManga())
-        if (m.keepRule != OfflineKeepRule.off) m.id,
-    };
+        if (m.keepRule != OfflineKeepRule.off) m,
+    ];
+    final keepRuleManga = {for (final m in keepRuleMangas) m.id};
     if (!current()) return;
     if (keepRuleManga.isEmpty) {
       if (current() && _drainMissedDuringPass) {
@@ -412,21 +452,45 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
       ...feedTouched,
       ...awaitingServerDownloads.where(keepRuleManga.contains),
     };
-    final allSynced = await _syncAndReconcile(container, touched, current);
-
-    // Advance the watermark only after every manga succeeds so skipped work remains retryable.
+    // Series outside the recent Updates window also need periodic reconciliation. Prefer
+    // series whose local chapter list is shorter than the server metadata, then rotate.
+    final chapterCounts = await container
+        .read(offlineDatabaseProvider)
+        .chapterCountsForMangaIds(keepRuleManga);
     if (!current()) return;
-    if (allSynced && scan.newestFetchedAt > watermark) {
-      await prefs.setInt(
-        offlinePreferenceKey(container.read, DBKeys.offlineCatchUpWatermark),
-        scan.newestFetchedAt,
-      );
+    final staleManga = {
+      for (final m in keepRuleMangas)
+        if ((chapterCounts[m.id] ?? 0) < m.totalChapters) m.id,
+    };
+    final cursorKey = offlinePreferenceKey(
+      container.read,
+      DBKeys.offlineCatchUpBackfillCursor,
+    );
+    final backfill = selectKeepRuleBackfill(
+      keepRuleManga: keepRuleManga,
+      alreadyTouched: touched,
+      staleManga: staleManga,
+      cursor: prefs.getInt(cursorKey) ?? 0,
+    );
+    final passTouched = {...touched, ...backfill.ids};
+    final allSynced = await _syncAndReconcile(container, passTouched, current);
+
+    // Advance the watermark and backfill cursor only after every manga succeeds so skipped work remains retryable.
+    if (!current()) return;
+    if (allSynced) {
+      if (scan.newestFetchedAt > watermark) {
+        await prefs.setInt(
+          offlinePreferenceKey(container.read, DBKeys.offlineCatchUpWatermark),
+          scan.newestFetchedAt,
+        );
+      }
+      await prefs.setInt(cursorKey, backfill.nextCursor);
     }
     if (!current()) return;
-    if (touched.isNotEmpty) {
+    if (passTouched.isNotEmpty) {
       await container.read(downloadStarterProvider)();
     }
-    await _pullAwaiting(container, current, skip: touched);
+    await _pullAwaiting(container, current, skip: passTouched);
     // Replay a drain deferred during this pass so newly available server copies are not stranded.
     if (current() && _drainMissedDuringPass) {
       _drainMissedDuringPass = false;

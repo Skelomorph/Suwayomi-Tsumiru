@@ -42,4 +42,38 @@ void main() {
       expect(calls, [0], reason: 'the sub-watermark entry ends the scan');
     },
   );
+
+  test(
+    'backfill prioritizes stale keep-rule series then rotates through untouched series',
+    () {
+      final first = selectKeepRuleBackfill(
+        keepRuleManga: [1, 2, 3, 4, 5, 6],
+        alreadyTouched: {2},
+        staleManga: {5},
+        cursor: 0,
+        batchSize: 3,
+      );
+      expect(first.ids, {5, 1, 3});
+      expect(first.nextCursor, 3);
+
+      final second = selectKeepRuleBackfill(
+        keepRuleManga: [1, 2, 3, 4, 5, 6],
+        alreadyTouched: {2},
+        staleManga: const {},
+        cursor: first.nextCursor,
+        batchSize: 3,
+      );
+      expect(second.ids, {4, 5, 6});
+      expect(second.nextCursor, 0);
+
+      final allTouched = selectKeepRuleBackfill(
+        keepRuleManga: [1, 2],
+        alreadyTouched: {1, 2},
+        staleManga: const {},
+        cursor: 1,
+        batchSize: 10,
+      );
+      expect(allTouched.ids, isEmpty);
+    },
+  );
 }

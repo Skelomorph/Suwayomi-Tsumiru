@@ -1195,6 +1195,24 @@ class OfflineDatabase extends _$OfflineDatabase {
     return skipped;
   }
 
+  Future<Map<int, int>> chapterCountsForMangaIds(Iterable<int> mangaIds) async {
+    final ids = mangaIds.toSet().toList();
+    final counts = <int, int>{};
+    for (var i = 0; i < ids.length; i += 500) {
+      final chunk = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+      final query = selectOnly(offlineChapters)
+        ..addColumns([offlineChapters.mangaId, offlineChapters.id.count()])
+        ..where(offlineChapters.mangaId.isIn(chunk))
+        ..groupBy([offlineChapters.mangaId]);
+      for (final row in await query.get()) {
+        final mangaId = row.read(offlineChapters.mangaId);
+        final count = row.read(offlineChapters.id.count()) ?? 0;
+        if (mangaId != null) counts[mangaId] = count;
+      }
+    }
+    return counts;
+  }
+
   /// Chunked to stay within SQLite's bound-variable limit.
   Future<Map<int, OfflineChapter>> chaptersByIds(List<int> ids) async {
     final found = <int, OfflineChapter>{};
