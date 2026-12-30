@@ -140,10 +140,11 @@ void main() {
       final l10n = l10nOf(tester);
 
       expect(find.text(l10n.onlyMyDownloads), findsNothing);
-      expect(find.text('Mine Manga'), findsOneWidget);
+      // Queued chapters start collapsed; active downloads stay visible.
+      expect(find.text('Mine Manga'), findsNothing);
       expect(find.text('Foreign Manga'), findsNothing);
       expect(find.textContaining(l10n.notInYourLibrary), findsNothing);
-      expect(find.text(l10n.unknownSource), findsOneWidget);
+      expect(find.text('${l10n.queued} (1)'), findsOneWidget);
       expect(
         find.descendant(
           of: find.ancestor(
@@ -154,6 +155,11 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await tester.tap(find.text('${l10n.queued} (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.unknownSource), findsOneWidget);
+      expect(find.text('Mine Manga'), findsNothing);
       expect(
         find.descendant(
           of: find.ancestor(
@@ -164,6 +170,11 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await tester.tap(find.text(l10n.unknownSource));
+      await tester.pumpAndSettle();
+      expect(find.text('Mine Manga'), findsOneWidget);
+      expect(find.text('Foreign Manga'), findsNothing);
     });
 
     testWidgets('regulars get no queue actions without visible items', (

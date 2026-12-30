@@ -33,6 +33,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
     required this.index,
     required this.downloadsCount,
     this.dragIndex,
+    this.reorderable = true,
     this.selecting = false,
     this.selected = false,
     this.onSelect,
@@ -43,6 +44,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
   final int index;
   final int downloadsCount;
   final int? dragIndex;
+  final bool reorderable;
   final bool selecting;
   final bool selected;
   final VoidCallback? onSelect;
@@ -267,7 +269,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                     else
                       SizedBox(
                         width: 34,
-                        child: hovered.value
+                        child: hovered.value && reorderable
                             ? ReorderableDragStartListener(
                                 index: drag,
                                 enabled: canDownload,
@@ -370,60 +372,58 @@ class DownloadProgressListTile extends HookConsumerWidget {
         ),
       );
     }
-    return ReorderableDelayedDragStartListener(
-      index: drag,
-      enabled: canDownload && !selecting,
-      child: Column(
-        children: [
-          ListTile(
-            isThreeLine: true,
-            selected: selected,
-            leading: selecting
-                ? Checkbox(value: selected, onChanged: (_) => onSelect?.call())
-                : cover,
-            title: Text(
-              downloadUpdate.manga.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  downloadUpdate.chapter.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final tile = Column(
+      children: [
+        ListTile(
+          isThreeLine: true,
+          selected: selected,
+          leading: selecting
+              ? Checkbox(value: selected, onChanged: (_) => onSelect?.call())
+              : cover,
+          title: Text(
+            downloadUpdate.manga.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                downloadUpdate.chapter.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                _stateText(context, downloadUpdate),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isError
+                      ? colorScheme.error
+                      : colorScheme.onSurfaceVariant,
                 ),
-                Text(
-                  _stateText(context, downloadUpdate),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isError
-                        ? colorScheme.error
-                        : colorScheme.onSurfaceVariant,
-                  ),
+              ),
+            ],
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PopupMenuButton(
+                icon: const Icon(
+                  FluentIcons.more_vertical_24_regular,
                 ),
-              ],
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PopupMenuButton(
-                  icon: const Icon(
-                    FluentIcons.more_vertical_24_regular,
-                  ),
-                  enabled: canDownload,
-                  tooltip: canDownload
-                      ? null
-                      : context.l10n.accountPermissionDenied,
-                  shape: context.theme.popupMenuTheme.shape ??
-                      RoundedRectangleBorder(
-                        borderRadius: KBorderRadius.r16.radius,
-                      ),
-                  itemBuilder: (context) => menuItems(),
-                  popUpAnimationStyle: context.motionStyle,
-                ),
+                enabled: canDownload,
+                tooltip: canDownload
+                    ? null
+                    : context.l10n.accountPermissionDenied,
+                shape: context.theme.popupMenuTheme.shape ??
+                    RoundedRectangleBorder(
+                      borderRadius: KBorderRadius.r16.radius,
+                    ),
+                itemBuilder: (context) => menuItems(),
+                popUpAnimationStyle: context.motionStyle,
+              ),
+              if (reorderable)
                 ReorderableDragStartListener(
                   index: drag,
                   enabled: canDownload && !selecting,
@@ -432,23 +432,28 @@ class DownloadProgressListTile extends HookConsumerWidget {
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ],
-            ),
-            onTap:
-                onTap ??
-                () =>
-                    MangaRoute(mangaId: downloadUpdate.manga.id).push(context),
+            ],
           ),
-          if (isDownloading)
-            Padding(
-              padding: const EdgeInsets.only(left: 72, right: 16),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                value: downloadUpdate.progress,
-              ),
+          onTap:
+              onTap ??
+              () =>
+                  MangaRoute(mangaId: downloadUpdate.manga.id).push(context),
+        ),
+        if (isDownloading)
+          Padding(
+            padding: const EdgeInsets.only(left: 72, right: 16),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              value: downloadUpdate.progress,
             ),
-        ],
-      ),
+          ),
+      ],
+    );
+    if (!reorderable) return tile;
+    return ReorderableDelayedDragStartListener(
+      index: drag,
+      enabled: canDownload && !selecting,
+      child: tile,
     );
   }
 }

@@ -2,9 +2,8 @@
 //
 // LOCAL MOD: lightweight data source for the Active On Device downloads tab.
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import 'offline_database.dart';
 import 'offline_repository.dart';
 
 class OfflineActiveDownload {

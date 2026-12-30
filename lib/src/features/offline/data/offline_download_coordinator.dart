@@ -157,13 +157,14 @@ class OfflineDownloadCoordinator {
   }
 
   /// Only explicit user retries may set [allowErrored] to revive terminal failures.
-  Future<void> queueChapter(
+  /// Returns false only when the device queue cap left the chapter unqueued.
+  Future<bool> queueChapter(
     int chapterId, {
     bool allowErrored = false,
     int? expectedGeneration,
     ({OfflineKeepRule rule, int count})? expectedKeepConfig,
   }) async {
-    if (_deleting.containsKey(chapterId)) return;
+    if (_deleting.containsKey(chapterId)) return true;
     final maxQueued = queueMaxChaptersOf(await SharedPreferences.getInstance());
     if (maxQueued > 0) {
       final queued = await db.chaptersInState(OfflineDeviceState.queued);
@@ -171,8 +172,9 @@ class OfflineDownloadCoordinator {
         OfflineDeviceState.downloading,
       );
       if (queued.length + downloading.length >= maxQueued) {
-        logger.w('Offline: queue limit reached ($maxQueued) - skipping enqueue');
-        return;
+        // Expected while draining a large backlog: debug-only, no stack trace.
+        logger.d('Offline: queue limit reached ($maxQueued) - skipping enqueue');
+        return false;
       }
     }
     await db.transaction(() async {
@@ -205,6 +207,7 @@ class OfflineDownloadCoordinator {
       }
       await db.setChapterDeviceState(chapterId, OfflineDeviceState.queued);
     });
+    return true;
   }
 
   /// Resumes staging and skips already downloaded chapters.

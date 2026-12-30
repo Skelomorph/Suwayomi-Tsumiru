@@ -35,11 +35,14 @@ class DesktopViewSwitchBar extends StatelessWidget {
         ),
       ),
       alignment: Alignment.centerLeft,
-      child: DesktopViewSwitch(
-        labels: labels,
-        counts: counts,
-        selectedIndex: selectedIndex,
-        onChanged: onChanged,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DesktopViewSwitch(
+          labels: labels,
+          counts: counts,
+          selectedIndex: selectedIndex,
+          onChanged: onChanged,
+        ),
       ),
     );
   }

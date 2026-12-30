@@ -1840,6 +1840,8 @@ Future<void> reconcileMangaCore({
     for (final chapter in originalChapters.values)
       chapter.id: chapter.downloadGeneration,
   };
+  // Once the queue cap is full, stop attempting further chapters in this reconcile pass.
+  var queueFull = false;
   await OfflineReconciler(
     db: db,
     nets: nets,
@@ -1850,13 +1852,15 @@ Future<void> reconcileMangaCore({
     now: DateTime.now(),
     // Only queue here; the caller owns starting downloads. Isolate individual queue failures.
     onDownload: (id) async {
+      if (queueFull) return;
       try {
         if (!generations.containsKey(id)) return;
-        await coordinator.queueChapter(
+        final admitted = await coordinator.queueChapter(
           id,
           expectedGeneration: generations[id],
           expectedKeepConfig: keepConfig,
         );
+        if (!admitted) queueFull = true;
       } catch (e) {
         logger.e('Offline: reconcile queue skipped for chapter $id: $e');
       }

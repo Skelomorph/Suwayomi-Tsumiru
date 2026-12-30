@@ -2,6 +2,11 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## Unreleased (branch test build; not a GitHub release)
+
+### Features
+- **Downloads Active tabs**: added **Active Server** and **Active On Device** tabs to the Downloads page. They list only the chapters currently downloading, showing the series name, chapter name, and % progress with a progress bar. Active Server reuses the existing live server queue map (no extra server request); Active On Device uses a targeted local database query plus live page progress.
+
 ## 1.8.0-mod.4.2 - 2026-12-30
 
 ### Bug Fixes

@@ -9,6 +9,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/fluent_expansion_tile.dart';
@@ -16,6 +17,7 @@ import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../browse_center/presentation/source/controller/source_controller.dart';
+import '../../../domain/downloads/downloads_model.dart';
 import '../../../domain/downloads_queue/downloads_queue_model.dart';
 import '../controller/downloads_controller.dart';
 import 'download_progress_list_tile.dart';
@@ -73,11 +75,15 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final grouped = manageAll && onlyMine && foreignIds.isNotBlank;
     final visibleIds = visibility.visibleIds;
     final desktop = context.usesDesktopShell;
-    final map = desktop ? ref.watch(downloadsMapProvider) : null;
-    final sources = desktop ? ref.watch(sourceListProvider).value : null;
     final selection = useState<Set<int>>({});
     final foreignExpanded = useState(false);
+    final queuedExpanded = useState(false);
+    final expandedSources = useState<Set<String?>>({});
     final anchor = useRef<int?>(null);
+    final map = ref.watch(downloadsMapProvider);
+    final sources = (desktop || queuedExpanded.value)
+        ? ref.watch(sourceListProvider).value
+        : null;
     final selectableIds = grouped && !foreignExpanded.value
         ? mineIds
         : visibleIds;
@@ -117,27 +123,59 @@ class ServerDownloadsBody extends HookConsumerWidget {
       selection.value = next;
     }
 
-    Widget queueTile(int id, int dragIndex) =>
-        DownloadProgressListTile(
-          key: ValueKey('$id'),
-          chapterId: id,
-          toast: toast,
-          index: downloadsChapterIds.indexOf(id),
-          dragIndex: dragIndex,
-          downloadsCount: downloadsChapterIds.length,
-          selecting: selecting,
-          selected: selection.value.contains(id),
-          onSelect: () => toggle(id),
-          onTap: () {
-            if (selecting ||
-                (desktop && AppUtils.isMultiSelectPressed())) {
-              toggle(id);
-            } else {
-              final mangaId = ref.read(downloadsFromIdProvider(id))?.manga.id;
-              if (mangaId != null) MangaRoute(mangaId: mangaId).push(context);
-            }
-          },
-        );
+    Widget queueTile(
+      int id,
+      int dragIndex, {
+      bool reorderable = true,
+    }) => DownloadProgressListTile(
+      key: ValueKey('$id'),
+      chapterId: id,
+      toast: toast,
+      index: downloadsChapterIds.indexOf(id),
+      dragIndex: dragIndex,
+      downloadsCount: downloadsChapterIds.length,
+      reorderable: reorderable,
+      selecting: selecting,
+      selected: selection.value.contains(id),
+      onSelect: () => toggle(id),
+      onTap: () {
+        if (selecting ||
+            (desktop && AppUtils.isMultiSelectPressed())) {
+          toggle(id);
+        } else {
+          final mangaId = ref.read(downloadsFromIdProvider(id))?.manga.id;
+          if (mangaId != null) MangaRoute(mangaId: mangaId).push(context);
+        }
+      },
+    );
+    String sourceLabel(String? sourceId) =>
+        sources?.where((source) => source.id == sourceId).firstOrNull?.name ??
+        context.l10n.unknownSource;
+    void reorderInGroup(List<int> ids, int oldIndex, int newIndex) {
+      final target = newIndex >= ids.length
+          ? downloadsChapterIds.length
+          : downloadsChapterIds.indexOf(ids[newIndex]);
+      ref.read(downloadsMapProvider.notifier).reorder(ids[oldIndex], target);
+    }
+    final primaryIds = grouped ? mineIds : visibleIds;
+    final activeIds = [
+      for (final id in primaryIds)
+        if (map[id]?.state == DownloadState.DOWNLOADING) id,
+    ];
+    final queuedIds = [
+      for (final id in primaryIds)
+        if (map[id]?.state != DownloadState.DOWNLOADING) id,
+    ];
+    Widget desktopGroupList(List<int> ids) => ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: ids.length,
+      itemBuilder: (context, index) => queueTile(ids[index], index),
+      onReorderItem: !canDownload || selecting
+          ? (_, _) {}
+          : (oldIndex, newIndex) => reorderInGroup(ids, oldIndex, newIndex),
+    );
     final leading = <Widget>[
       IconButton(
         tooltip: context.l10n.cancel,
@@ -225,10 +263,11 @@ class ServerDownloadsBody extends HookConsumerWidget {
     Map<String?, List<int>> groupBySource(List<int> ids) {
       final groups = <String?, List<int>>{};
       for (final id in ids) {
-        groups.putIfAbsent(map?[id]?.manga.source?.id, () => []).add(id);
+        groups.putIfAbsent(map[id]?.manga.source?.id, () => []).add(id);
       }
       return groups;
     }
+    final queuedGroups = groupBySource(queuedIds);
 
     Widget desktopGroups(List<int> ids) {
       final groups = groupBySource(ids);
@@ -242,11 +281,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
               child: Row(
                 children: [
                   Text(
-                    sources
-                            ?.where((source) => source.id == group.key)
-                            .firstOrNull
-                            ?.name ??
-                        context.l10n.unknownSource,
+                    sourceLabel(group.key),
                     style: context.textTheme.titleSmall,
                   ),
                   const SizedBox(width: 12),
@@ -259,24 +294,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                 ],
               ),
             ),
-            ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: group.value.length,
-              itemBuilder: (context, index) =>
-                  queueTile(group.value[index], index),
-              onReorderItem: !canDownload || selecting
-                  ? (_, _) {}
-                  : (oldIndex, newIndex) {
-                      final target = newIndex >= group.value.length
-                          ? downloadsChapterIds.length
-                          : downloadsChapterIds.indexOf(group.value[newIndex]);
-                      ref
-                          .read(downloadsMapProvider.notifier)
-                          .reorder(group.value[oldIndex], target);
-                    },
-            ),
+            desktopGroupList(group.value),
           ],
         ],
       );
@@ -366,7 +384,65 @@ class ServerDownloadsBody extends HookConsumerWidget {
                           ),
                         ),
                       if (manageAll) const OnlyMyDownloadsTile(),
-                      desktopGroups(grouped ? mineIds : visibleIds),
+                      if (activeIds.isNotEmpty) ...[
+                        _QueueSectionLabel(
+                          title: context.l10n.downloading,
+                          count: activeIds.length,
+                        ),
+                        for (final id in activeIds)
+                          queueTile(
+                            id,
+                            downloadsChapterIds.indexOf(id),
+                            reorderable: false,
+                          ),
+                      ],
+                      if (queuedIds.isNotEmpty)
+                        FluentExpansionTile(
+                          initiallyExpanded: queuedExpanded.value,
+                          onExpansionChanged: (expanded) =>
+                              queuedExpanded.value = expanded,
+                          title: Text(
+                            '${context.l10n.queued} (${queuedIds.length})',
+                          ),
+                          children: [
+                            for (final group in queuedGroups.entries)
+                              FluentExpansionTile(
+                                key: ValueKey('desktop-source-${group.key}'),
+                                initiallyExpanded: expandedSources.value
+                                    .contains(group.key),
+                                onExpansionChanged: (expanded) {
+                                  final next = {...expandedSources.value};
+                                  if (expanded) {
+                                    next.add(group.key);
+                                  } else {
+                                    next.remove(group.key);
+                                  }
+                                  expandedSources.value = next;
+                                },
+                                title: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        sourceLabel(group.key),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${group.value.length}',
+                                      style: TextStyle(
+                                        color: context
+                                            .theme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                children: [desktopGroupList(group.value)],
+                              ),
+                          ],
+                        ),
                       if (grouped)
                         FluentExpansionTile(
                           initiallyExpanded: foreignExpanded.value,
@@ -384,87 +460,100 @@ class ServerDownloadsBody extends HookConsumerWidget {
               ),
             );
           }
-          if (!grouped) {
-            return RefreshIndicator(
-              onRefresh: onRefresh,
-              child: ReorderableListView.builder(
-                buildDefaultDragHandles: false,
-                padding: const EdgeInsets.only(bottom: 88),
-                header: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _header(context, canDownload, manageAll, downloadsCount),
-                    const Divider(height: 1),
-                  ],
-                ),
-                onReorderItem: !canDownload
-                    ? (_, _) {}
-                    : (oldIndex, newIndex) {
-                        if (manageAll) {
-                          ref
-                              .read(downloadsMapProvider.notifier)
-                              .reorder(visibleIds[oldIndex], newIndex);
-                          return;
-                        }
-                        final target = newIndex >= visibleIds.length
-                            ? downloadsChapterIds.length
-                            : downloadsChapterIds.indexOf(
-                                visibleIds[newIndex],
-                              );
-                        ref
-                            .read(downloadsMapProvider.notifier)
-                            .reorder(visibleIds[oldIndex], target);
-                      },
-                itemBuilder: (context, index) =>
-                    queueTile(visibleIds[index], index),
-                itemCount: visibleIds.length,
-              ),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: onRefresh,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 88),
-              physics: const AlwaysScrollableScrollPhysics(),
+          final slivers = <Widget>[
+            SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _header(context, canDownload, manageAll, downloadsCount),
                   const Divider(height: 1),
-                  ReorderableListView.builder(
-                    buildDefaultDragHandles: false,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    onReorderItem: !canDownload
-                        ? (_, _) {}
-                        : (oldIndex, newIndex) {
-                            final target = newIndex >= mineIds.length
-                                ? downloadsChapterIds.length
-                                : downloadsChapterIds.indexOf(
-                                    mineIds[newIndex],
-                                  );
-                            ref
-                                .read(downloadsMapProvider.notifier)
-                                .reorder(mineIds[oldIndex], target);
-                          },
-                    itemBuilder: (context, index) =>
-                        queueTile(mineIds[index], index),
-                    itemCount: mineIds.length,
-                  ),
-                  FluentExpansionTile(
-                    initiallyExpanded: foreignExpanded.value,
-                    onExpansionChanged: (expanded) =>
-                        foreignExpanded.value = expanded,
-                    title: Text(
-                      '${context.l10n.notInYourLibrary} (${foreignIds.length})',
-                    ),
-                    children: [
-                      for (var index = 0; index < foreignIds.length; index++)
-                        queueTile(foreignIds[index], index),
-                    ],
-                  ),
                 ],
               ),
+            ),
+            if (activeIds.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: _QueueSectionLabel(
+                  title: context.l10n.downloading,
+                  count: activeIds.length,
+                ),
+              ),
+              SliverList.builder(
+                itemCount: activeIds.length,
+                itemBuilder: (context, index) => queueTile(
+                  activeIds[index],
+                  index,
+                  reorderable: false,
+                ),
+              ),
+            ],
+            if (queuedIds.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(FluentIcons.clock_24_regular),
+                  title: Text(
+                    '${context.l10n.queued} (${queuedIds.length})',
+                  ),
+                  trailing: _ExpandChevron(expanded: queuedExpanded.value),
+                  onTap: () => queuedExpanded.value = !queuedExpanded.value,
+                ),
+              ),
+              if (queuedExpanded.value)
+                for (final group in queuedGroups.entries) ...[
+                  SliverToBoxAdapter(
+                    child: _QueuedSourceHeader(
+                      title: sourceLabel(group.key),
+                      count: group.value.length,
+                      expanded: expandedSources.value.contains(group.key),
+                      onTap: () {
+                        final next = {...expandedSources.value};
+                        if (!next.remove(group.key)) next.add(group.key);
+                        expandedSources.value = next;
+                      },
+                    ),
+                  ),
+                  if (expandedSources.value.contains(group.key))
+                    SliverReorderableList(
+                      itemCount: group.value.length,
+                      onReorder: !canDownload || selecting
+                          ? (_, _) {}
+                          : (oldIndex, newIndex) =>
+                                reorderInGroup(group.value, oldIndex, newIndex),
+                      itemBuilder: (context, index) => queueTile(
+                        group.value[index],
+                        index,
+                        dragIndex: index,
+                      ),
+                    ),
+                ],
+            ],
+            if (grouped && foreignIds.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(FluentIcons.library_24_regular),
+                  title: Text(
+                    '${context.l10n.notInYourLibrary} (${foreignIds.length})',
+                  ),
+                  trailing: _ExpandChevron(expanded: foreignExpanded.value),
+                  onTap: () =>
+                      foreignExpanded.value = !foreignExpanded.value,
+                ),
+              ),
+              if (foreignExpanded.value)
+                SliverList.builder(
+                  itemCount: foreignIds.length,
+                  itemBuilder: (context, index) =>
+                      queueTile(foreignIds[index], index, reorderable: false),
+                ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 88)),
+          ];
+          return RefreshIndicator(
+            onRefresh: onRefresh,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: slivers,
             ),
           );
         }
@@ -498,6 +587,83 @@ class ServerDownloadsBody extends HookConsumerWidget {
             : const {},
         child: Focus(focusNode: selectionFocus, child: content),
       ),
+    );
+  }
+}
+
+class _QueueSectionLabel extends StatelessWidget {
+  const _QueueSectionLabel({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(
+        '$title ($count)',
+        style: context.textTheme.labelMedium?.copyWith(
+          color: context.theme.colorScheme.primary,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpandChevron extends StatelessWidget {
+  const _ExpandChevron({required this.expanded});
+
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedRotation(
+      turns: expanded ? 0.5 : 0,
+      duration: context.reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      child: const Icon(FluentIcons.chevron_down_24_regular),
+    );
+  }
+}
+
+class _QueuedSourceHeader extends StatelessWidget {
+  const _QueuedSourceHeader({
+    required this.title,
+    required this.count,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final String title;
+  final int count;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsetsDirectional.only(start: 32, end: 16),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          Text(
+            '$count',
+            style: context.textTheme.labelSmall?.copyWith(
+              color: context.theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          _ExpandChevron(expanded: expanded),
+        ],
+      ),
+      onTap: onTap,
     );
   }
 }
