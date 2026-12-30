@@ -305,14 +305,20 @@ class DownloadsRepository {
     }
   ''');
 
+  bool _useParkedSummary = true;
+
   /// Lightweight active queue summary for newer servers; returns null when the
   /// server predates the query so callers can fall back to the full queue.
   Future<DownloadQueueSummaryData?> getDownloadQueueSummary() async {
-    final withParked = await _fetchQueueSummary(
-      _queueSummaryWithParkedDocument,
-    );
-    if (withParked != null) return withParked;
-    return _fetchQueueSummary(_queueSummaryDocument);
+    if (_useParkedSummary) {
+      final withParked = await _fetchQueueSummary(
+        _queueSummaryWithParkedDocument,
+      );
+      if (withParked != null) return withParked;
+    }
+    final legacy = await _fetchQueueSummary(_queueSummaryDocument);
+    if (legacy != null) _useParkedSummary = false;
+    return legacy;
   }
 
   Future<DownloadQueueSummaryData?> _fetchQueueSummary(
