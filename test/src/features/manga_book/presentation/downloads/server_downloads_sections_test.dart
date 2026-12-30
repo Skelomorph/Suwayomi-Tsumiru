@@ -25,6 +25,7 @@ DownloadDto _download({
   required String chapterName,
   required int mangaId,
   required String mangaTitle,
+  String? sourceId,
   double progress = 0,
   required int position,
 }) => Fragment$DownloadDto(
@@ -39,12 +40,35 @@ DownloadDto _download({
     id: mangaId,
     title: mangaTitle,
     user: Fragment$DownloadDto$manga$user(downloadCount: 0, inLibrary: true),
+    source: sourceId == null
+        ? null
+        : Fragment$DownloadDto$manga$source(id: sourceId),
   ),
   progress: progress,
   state: state,
   tries: 0,
   position: position,
 );
+
+SourceDto _source(String id, String name) => SourceDto.fromJson({
+  'displayName': name,
+  'homeUrl': null,
+  'iconUrl': '',
+  'id': id,
+  'isConfigurable': false,
+  'contentWarning': 'SAFE',
+  'lang': 'en',
+  'name': name,
+  'supportsLatest': true,
+  'meta': <dynamic>[],
+  'extension': {
+    'pkgName': 'pkg.$id',
+    'repo': null,
+    'isObsolete': false,
+    '__typename': 'ExtensionType',
+  },
+  '__typename': 'SourceType',
+});
 
 void main() {
   testWidgets(
@@ -64,6 +88,7 @@ void main() {
           chapterName: 'Episode 2 (ch. 2)',
           mangaId: 20,
           mangaTitle: 'Superfish',
+          sourceId: 'src-a',
           progress: 0.5,
           position: 0,
         ),
@@ -73,6 +98,7 @@ void main() {
           chapterName: 'Episode 3 (ch. 3)',
           mangaId: 20,
           mangaTitle: 'Superfish',
+          sourceId: 'src-a',
           position: 1,
         ),
         20: _download(
@@ -81,6 +107,7 @@ void main() {
           chapterName: 'Chapter 66',
           mangaId: 30,
           mangaTitle: 'Star Struck',
+          sourceId: 'src-b',
           position: 2,
         ),
         21: _download(
@@ -89,6 +116,7 @@ void main() {
           chapterName: 'Chapter 67',
           mangaId: 30,
           mangaTitle: 'Star Struck',
+          sourceId: 'src-b',
           position: 3,
         ),
       };
@@ -105,7 +133,10 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             downloadsMapProvider.overrideWithValue(downloads),
             sourceListProvider.overrideWith(
-              (ref) => Future.value(const <SourceDto>[]),
+              (ref) => Future.value([
+                _source('src-a', 'Source A'),
+                _source('src-b', 'Source B'),
+              ]),
             ),
           ],
           child: MaterialApp(
@@ -132,18 +163,22 @@ void main() {
       // Queued chapters and their source headers start collapsed.
       expect(find.text('${l10n.queued} (3)'), findsOneWidget);
       expect(find.text('Star Struck'), findsNothing);
+      expect(find.text('Source A'), findsNothing);
+      expect(find.text('Source B'), findsNothing);
       expect(find.text('Episode 3 (ch. 3)'), findsNothing);
       expect(find.text('Chapter 66'), findsNothing);
 
       await tester.tap(find.text('${l10n.queued} (3)'));
       await tester.pumpAndSettle();
-      expect(find.text('Star Struck'), findsOneWidget);
+      expect(find.text('Source A'), findsOneWidget);
+      expect(find.text('Source B'), findsOneWidget);
       expect(find.text('Chapter 66'), findsNothing);
       expect(find.text('Episode 3 (ch. 3)'), findsNothing);
 
       // Expanding one source reveals only that source's chapters.
-      await tester.tap(find.text('Star Struck'));
+      await tester.tap(find.text('Source B'));
       await tester.pumpAndSettle();
+      expect(find.text('Star Struck'), findsNWidgets(2));
       expect(find.text('Chapter 66'), findsOneWidget);
       expect(find.text('Chapter 67'), findsOneWidget);
       expect(find.text('Episode 3 (ch. 3)'), findsNothing);
