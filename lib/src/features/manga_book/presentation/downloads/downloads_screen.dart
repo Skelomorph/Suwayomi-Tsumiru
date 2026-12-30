@@ -78,25 +78,6 @@ class DownloadsScreen extends HookConsumerWidget {
     final canDownload = ref
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
-    final downloadsChapterIds = ref.watch(downloadsChapterIdsProvider);
-    final queueStatus = ref.watch(downloadStatusProvider);
-    final downloaderRunState = ref.watch(downloaderRunStateProvider);
-    final showDownloadsFAB = ref.watch(showDownloadsFABProvider);
-    final visibility = ref.watch(downloadsVisibilityProvider);
-    final visibleIds = visibility.visibleIds;
-    final visibleSet = visibleIds.toSet();
-    final erroredChapterIds = ref.watch(
-      downloadsMapProvider.select(
-        (map) => [
-          for (final d in map.values)
-            if (d.state == DownloadState.ERROR) d.chapter.id,
-        ],
-      ),
-    );
-    final visibleErrored = [
-      for (final id in erroredChapterIds)
-        if (visibleSet.contains(id)) id,
-    ];
     final tabController = useTabController(
       initialLength: 4,
       animationDuration: context.reduceMotion
@@ -106,9 +87,40 @@ class DownloadsScreen extends HookConsumerWidget {
     );
     useListenable(tabController);
     final showOnDevice = !ref.watch(localServerEnabledProvider);
-    final phone = context.windowSizeClass == WindowSizeClass.compact;
     final serverTab = !showOnDevice || tabController.index == 0;
     final onDeviceTab = showOnDevice && tabController.index == 2;
+    // The full server queue is only loaded on the Server queue tab; Active
+    // Server and On-device tabs avoid fetching/subscribing to the whole queue.
+    final downloadsChapterIds = serverTab
+        ? ref.watch(downloadsChapterIdsProvider)
+        : const <int>[];
+    final queueStatus = serverTab
+        ? ref.watch(downloadStatusProvider)
+        : AsyncValue<DownloadStatusDto?>.data(null);
+    final downloaderRunState = serverTab
+        ? ref.watch(downloaderRunStateProvider)
+        : null;
+    final showDownloadsFAB = serverTab && ref.watch(showDownloadsFABProvider);
+    final visibility = serverTab
+        ? ref.watch(downloadsVisibilityProvider)
+        : (manageAll: false, mineIds: const <int>[], visibleIds: const <int>[]);
+    final visibleIds = visibility.visibleIds;
+    final visibleSet = visibleIds.toSet();
+    final erroredChapterIds = serverTab
+        ? ref.watch(
+            downloadsMapProvider.select(
+              (map) => [
+                for (final d in map.values)
+                  if (d.state == DownloadState.ERROR) d.chapter.id,
+              ],
+            ),
+          )
+        : const <int>[];
+    final visibleErrored = [
+      for (final id in erroredChapterIds)
+        if (visibleSet.contains(id)) id,
+    ];
+    final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
     final desktop = context.usesDesktopShell;
@@ -300,6 +312,7 @@ class DownloadsScreen extends HookConsumerWidget {
           ? _ServerDownloads(
               downloadsChapterIds: downloadsChapterIds,
               queueStatus: queueStatus,
+              active: true,
             )
           : topBar || desktop
           ? Column(
@@ -312,6 +325,7 @@ class DownloadsScreen extends HookConsumerWidget {
                       _ServerDownloads(
                         downloadsChapterIds: downloadsChapterIds,
                         queueStatus: queueStatus,
+                        active: serverTab,
                       ),
                       const ActiveServerDownloadsBody(),
                       const OfflineFilesView(),
@@ -327,6 +341,7 @@ class DownloadsScreen extends HookConsumerWidget {
                 _ServerDownloads(
                   downloadsChapterIds: downloadsChapterIds,
                   queueStatus: queueStatus,
+                  active: serverTab,
                 ),
                 const ActiveServerDownloadsBody(),
                 const OfflineFilesView(),
@@ -391,6 +406,7 @@ class _ServerDownloads extends ConsumerWidget {
   const _ServerDownloads({
     required this.downloadsChapterIds,
     required this.queueStatus,
+    required this.active,
   });
 
   final List<int> downloadsChapterIds;
@@ -398,8 +414,11 @@ class _ServerDownloads extends ConsumerWidget {
   /// Use the queue query because mass enqueue can silence the live feed for minutes.
   final AsyncValue<DownloadStatusDto?> queueStatus;
 
+  final bool active;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!active) return const SizedBox.shrink();
     // The status query remains authoritative when the live socket is not
     // available on an otherwise-working LAN route.
     ref.watch(downloadUpdatesProvider);

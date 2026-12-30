@@ -11,6 +11,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../offline/data/offline_active_downloads.dart';
 import '../../../../offline/data/offline_download_providers.dart';
+import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/downloads/downloads_model.dart';
 import '../controller/downloads_controller.dart';
 
@@ -61,11 +62,51 @@ class ActiveServerDownloadsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // downloadsMapProvider holds the structural queue and live updates;
-    // downloadsProgressProvider carries live percentages without touching the queue.
-    final downloads = ref.watch(downloadsMapProvider);
-    final progress = ref.watch(downloadsProgressProvider);
-    final entries = activeServerDownloads(downloads.values, progress);
+    // Summary polling only transfers active rows + total count (new server).
+    final summary = ref.watch(activeServerQueueSummaryProvider);
+    if (summary.hasValue) {
+      final entries = activeServerDownloads(summary.value!.active);
+      return _ActiveServerList(entries: entries);
+    }
+    if (summary.hasError) {
+      // Older servers: fall back to the existing queue map + live progress.
+      final downloads = ref.watch(downloadsMapProvider);
+      final progress = ref.watch(downloadsProgressProvider);
+      final entries = activeServerDownloads(downloads.values, progress);
+      return _ActiveServerList(entries: entries);
+    }
+    return const Center(child: CircularProgressIndicator());
+  }
+}
+
+typedef ActiveServerQueueSummary = ({
+  DownloaderState state,
+  int totalCount,
+  List<DownloadDto> active,
+});
+
+/// Polls the lightweight summary query while the Active Server tab is visible.
+final activeServerQueueSummaryProvider =
+    StreamProvider.autoDispose<ActiveServerQueueSummary>((ref) async* {
+      final repo = ref.watch(downloadsRepositoryProvider);
+      while (true) {
+        final summary = await repo.getDownloadQueueSummary();
+        if (summary == null) {
+          throw StateError('downloadQueueSummary is not supported by this server');
+        }
+        yield summary;
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (!ref.mounted) return;
+      }
+    });
+
+class _ActiveServerList extends StatelessWidget {
+  const _ActiveServerList({required this.entries});
+
+  final List<ActiveServerDownload> entries;
+
+  @override
+  Widget build(BuildContext context) {
     if (entries.isEmpty) {
       return Center(
         child: Emoticons(title: context.l10n.downloadsActiveServerEmpty),

@@ -14,6 +14,7 @@ import '../../../account/data/account_permission.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../offline/data/offline_download_permission.dart';
 import '../../domain/downloads/downloads_model.dart';
+import '../../domain/downloads/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/downloads_queue/downloads_queue_model.dart';
 import './graphql/__generated__/query.graphql.dart';
 
@@ -133,6 +134,77 @@ class DownloadsRepository {
 
   Future<DownloadStatusDto?> getDownloadStatus() =>
       client.query$GetDownloadStatus().getData((data) => data.downloadStatus);
+
+  static final _queueSummaryDocument = gql(r'''
+    query GetDownloadQueueSummary {
+      downloadQueueSummary {
+        state
+        totalCount
+        active {
+          chapter {
+            id
+            name
+            sourceOrder
+            pageCount
+            user { isDownloaded __typename }
+            __typename
+          }
+          manga {
+            id
+            title
+            thumbnailUrl
+            user { downloadCount inLibrary __typename }
+            source { id __typename }
+            __typename
+          }
+          progress
+          state
+          tries
+          position
+          __typename
+        }
+        __typename
+      }
+    }
+  ''');
+
+  /// Lightweight active queue summary for newer servers; returns null when the
+  /// server predates the query so callers can fall back to the full queue.
+  Future<
+    ({
+      DownloaderState state,
+      int totalCount,
+      List<DownloadDto> active,
+    })?
+  >
+  getDownloadQueueSummary() async {
+    try {
+      final result = await client.query(
+        QueryOptions(document: _queueSummaryDocument),
+      );
+      final raw = result.data?['downloadQueueSummary'];
+      if (raw is! Map) return null;
+      final map = Map<String, dynamic>.from(raw);
+      final activeRaw = map['active'];
+      final active = <DownloadDto>[];
+      if (activeRaw is List) {
+        for (final item in activeRaw) {
+          if (item is Map) {
+            active.add(
+              Fragment$DownloadDto.fromJson(Map<String, dynamic>.from(item)),
+            );
+          }
+        }
+      }
+      return (
+        state: fromJson$Enum$DownloaderState(map['state'] as String),
+        totalCount: map['totalCount'] as int,
+        active: active,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 Future<void> cancelQueuedDownloadsForManga(

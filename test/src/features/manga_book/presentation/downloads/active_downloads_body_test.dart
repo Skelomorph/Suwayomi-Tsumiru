@@ -97,26 +97,23 @@ void main() {
   testWidgets('Active Server lists series, chapter and percent', (tester) async {
     final container = ProviderContainer(
       overrides: [
-        downloadsMapProvider.overrideWithValue({
-          2: _download(
-            state: DownloadState.DOWNLOADING,
-            chapterId: 2,
-            chapterName: 'Episode 2 (ch. 2)',
-            mangaId: 20,
-            mangaTitle: 'Superfish',
-            progress: 0.5,
-            position: 1,
-          ),
-          1: _download(
-            state: DownloadState.QUEUED,
-            chapterId: 1,
-            chapterName: 'Episode 1 (ch. 1)',
-            mangaId: 20,
-            mangaTitle: 'Superfish',
-            progress: 0,
-            position: 0,
-          ),
-        }),
+        activeServerQueueSummaryProvider.overrideWith(
+          (ref) => Stream.value((
+            state: DownloaderState.STARTED,
+            totalCount: 2,
+            active: [
+              _download(
+                state: DownloadState.DOWNLOADING,
+                chapterId: 2,
+                chapterName: 'Episode 2 (ch. 2)',
+                mangaId: 20,
+                mangaTitle: 'Superfish',
+                progress: 0.5,
+                position: 1,
+              ),
+            ],
+          )),
+        ),
       ],
     );
     addTearDown(container.dispose);
