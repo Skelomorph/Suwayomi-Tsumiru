@@ -11,6 +11,10 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 ### Performance
 - Offline queue-full skips no longer log repeated stack traces and reconciliation stops once the device queue cap is reached.
 - Queue-cap checks use SQL counts instead of loading pending chapter rows; pending state watchers select only needed columns; Android worker page events use cached chapter generations instead of a database read per page.
+- Server download progress updates are isolated in `downloadsProgressProvider`: progress ticks no longer copy/re-sort the queue map or rebuild the Downloads screen. Active Server polls a lightweight `downloadQueueSummary` query on newer servers (falling back to the full queue on older servers); the full queue now loads only on the Server tab.
+- Reader download-ahead watches only queue presence instead of rebuilding on every progress tick.
+- Offline DB migration 23 resets stale `downloading` rows to `queued`; a trim banner on the On-device tab safely trims excess unpinned queued chapters to the configured cap without deleting downloaded files.
+- `.github/workflows/nightly-prerelease.yml`: nightly `nightly-YYYYMMDD-<sha>` pre-release when commits changed (APKs), keeping the newest two; formal releases remain `v*` only.
 
 ## 1.8.0-mod.4.2 - 2026-12-30
 

@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/graphql/__generated__/fragment.graphql.dart';
-import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/active_downloads_body.dart';
 import 'package:tsumiru/src/features/offline/data/offline_active_downloads.dart';
 import 'package:tsumiru/src/features/offline/data/offline_download_progress.dart';
