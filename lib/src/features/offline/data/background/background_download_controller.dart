@@ -1498,6 +1498,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     int eventGen,
     bool Function() isCurrent,
   ) async {
+    var started = false;
     await _db.transaction(() async {
       final c = await _db.chapterById(id);
       if (!isCurrent()) return;
@@ -1510,8 +1511,14 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       await _db.setChapterDeviceState(id, OfflineDeviceState.downloading);
       if (total != null && total > 0) {
         await _db.setChapterPageCount(id, total);
+        started = true;
       }
     });
+    if (started && isCurrent()) {
+      _ref
+          .read(offlineDownloadProgressProvider.notifier)
+          .start(id, total: total!, done: 0);
+    }
   }
 
   // Staging is unpublished; page events update progress only.

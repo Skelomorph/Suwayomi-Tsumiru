@@ -35,6 +35,7 @@ import '../../data/downloads/downloads_repository.dart';
 import '../../domain/downloads/downloads_model.dart';
 import '../../domain/downloads_queue/downloads_queue_model.dart';
 import 'controller/downloads_controller.dart';
+import 'widgets/active_downloads_body.dart';
 import 'widgets/downloads_fab.dart';
 import 'widgets/server_downloads_body.dart';
 
@@ -97,7 +98,7 @@ class DownloadsScreen extends HookConsumerWidget {
         if (visibleSet.contains(id)) id,
     ];
     final tabController = useTabController(
-      initialLength: 2,
+      initialLength: 4,
       animationDuration: context.reduceMotion
           ? Duration.zero
           : kTabScrollDuration,
@@ -105,24 +106,30 @@ class DownloadsScreen extends HookConsumerWidget {
     );
     useListenable(tabController);
     final showOnDevice = !ref.watch(localServerEnabledProvider);
-    final onDeviceTab = showOnDevice && tabController.index == 1;
     final phone = context.windowSizeClass == WindowSizeClass.compact;
+    final serverTab = !showOnDevice || tabController.index == 0;
+    final onDeviceTab = showOnDevice && tabController.index == 2;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
     final desktop = context.usesDesktopShell;
     final tabBar = TabBar(
       controller: tabController,
-      // Fill aligns the underline with each tab; the global center alignment serves scrollable categories.
-      tabAlignment: TabAlignment.fill,
+      // Fill aligns the underline with each tab; scrollable keeps four labels readable on phones.
+      isScrollable: phone,
+      tabAlignment: phone ? TabAlignment.start : TabAlignment.fill,
       tabs: [
         Tab(text: context.l10n.downloadsServerTab),
+        Tab(text: context.l10n.downloadsActiveServerTab),
         Tab(text: context.l10n.downloadsOnDeviceTab),
+        Tab(text: context.l10n.downloadsActiveOnDeviceTab),
       ],
     );
     final viewSwitch = DesktopViewSwitchBar(
       labels: [
         context.l10n.downloadsServerTab,
+        context.l10n.downloadsActiveServerTab,
         context.l10n.downloadsOnDeviceTab,
+        context.l10n.downloadsActiveOnDeviceTab,
       ],
       selectedIndex: tabController.index,
       onChanged: tabController.animateTo,
@@ -161,10 +168,10 @@ class DownloadsScreen extends HookConsumerWidget {
               .fold<int>(0, (sum, s) => sum + s.failed)
         : 0;
     final showRetry =
-        (!onDeviceTab && visibleErrored.isNotEmpty) ||
+        (serverTab && visibleErrored.isNotEmpty) ||
         (onDeviceTab && offlineFailedCount > 0);
-    final showClear = !onDeviceTab && visibleIds.isNotBlank;
-    final showToggle = desktop && !onDeviceTab && visibleIds.isNotEmpty;
+    final showClear = serverTab && visibleIds.isNotBlank;
+    final showToggle = desktop && serverTab && visibleIds.isNotEmpty;
     final toggleLabel = downloaderRunState == DownloaderState.STARTED
         ? context.l10n.pause
         : context.l10n.resume;
@@ -278,16 +285,16 @@ class DownloadsScreen extends HookConsumerWidget {
               actions: actions,
       ),
       // Unknown run state offers Resume: starting an already-running downloader is a no-op.
-      floatingActionButton: desktop && !onDeviceTab
-          ? null
-          : onDeviceTab
+      floatingActionButton: onDeviceTab
           ? const OfflineDownloadsFab()
-          : (showDownloadsFAB &&
-                  (visibility.manageAll || visibleIds.isNotBlank)
-                ? DownloadsFab(
-                    status: downloaderRunState ?? DownloaderState.STOPPED,
-                  )
-                : null),
+          : (!desktop &&
+                serverTab &&
+                showDownloadsFAB &&
+                (visibility.manageAll || visibleIds.isNotBlank)
+            ? DownloadsFab(
+                status: downloaderRunState ?? DownloaderState.STOPPED,
+              )
+            : null),
       // Desktop has no page app bar to host these tabs.
       body: !showOnDevice
           ? _ServerDownloads(
@@ -306,7 +313,9 @@ class DownloadsScreen extends HookConsumerWidget {
                         downloadsChapterIds: downloadsChapterIds,
                         queueStatus: queueStatus,
                       ),
+                      const ActiveServerDownloadsBody(),
                       const OfflineFilesView(),
+                      const ActiveDeviceDownloadsBody(),
                     ],
                   ),
                 ),
@@ -319,7 +328,9 @@ class DownloadsScreen extends HookConsumerWidget {
                   downloadsChapterIds: downloadsChapterIds,
                   queueStatus: queueStatus,
                 ),
+                const ActiveServerDownloadsBody(),
                 const OfflineFilesView(),
+                const ActiveDeviceDownloadsBody(),
               ],
             ),
     );

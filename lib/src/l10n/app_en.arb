@@ -3480,9 +3480,25 @@
   "@downloadsServerTab": {
     "description": "Downloads tab: the server download queue"
   },
+  "downloadsActiveServerTab": "Active Server",
+  "@downloadsActiveServerTab": {
+    "description": "Downloads tab: server chapters currently downloading"
+  },
   "downloadsOnDeviceTab": "On device",
   "@downloadsOnDeviceTab": {
     "description": "Downloads tab: files downloaded on this device"
+  },
+  "downloadsActiveOnDeviceTab": "Active On Device",
+  "@downloadsActiveOnDeviceTab": {
+    "description": "Downloads tab: chapters currently downloading on this device"
+  },
+  "downloadsActiveServerEmpty": "Nothing is downloading on the server right now",
+  "@downloadsActiveServerEmpty": {
+    "description": "Empty state for the Active Server downloads tab"
+  },
+  "downloadsActiveOnDeviceEmpty": "Nothing is downloading on this device right now",
+  "@downloadsActiveOnDeviceEmpty": {
+    "description": "Empty state for the Active On Device downloads tab"
   },
   "downloadsQueue": "Queue",
   "@downloadsQueue": {

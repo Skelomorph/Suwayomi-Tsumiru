@@ -1572,6 +1572,38 @@ class OfflineDatabase extends _$OfflineDatabase {
     offlineChapters,
   )..where((t) => t.mangaId.equals(mangaId))).watch();
 
+  /// Chapters currently marked downloading, joined to their series title.
+  Stream<
+    List<({OfflineChapter chapter, String mangaTitle})>
+  >
+  watchActiveDownloadChapters() {
+    final query =
+        select(offlineChapters).join([
+            innerJoin(
+              offlineMangas,
+              offlineMangas.id.equalsExp(offlineChapters.mangaId),
+            ),
+          ])
+          ..where(
+            offlineChapters.deviceState.equalsValue(
+              OfflineDeviceState.downloading,
+            ),
+          )
+          ..orderBy([
+            OrderingTerm(expression: offlineChapters.mangaId),
+            OrderingTerm(expression: offlineChapters.chapterIndex),
+          ]);
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          (
+            chapter: row.readTable(offlineChapters),
+            mangaTitle: row.readTable(offlineMangas).title,
+          ),
+      ],
+    );
+  }
+
   /// Includes queued and downloading chapters as well as completed downloads.
   Stream<List<OfflineChapter>> watchOfflineChapters() =>
       (select(offlineChapters)..where(

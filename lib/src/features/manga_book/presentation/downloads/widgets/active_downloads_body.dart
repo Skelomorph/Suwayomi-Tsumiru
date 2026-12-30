@@ -1,0 +1,161 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// LOCAL MOD: Active Server and Active On Device downloads tabs.
+
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../../routes/router_config.dart';
+import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/emoticons.dart';
+import '../../../../offline/data/offline_active_downloads.dart';
+import '../../../../offline/data/offline_download_providers.dart';
+import '../../../domain/downloads/downloads_model.dart';
+import '../controller/downloads_controller.dart';
+
+class ActiveServerDownload {
+  const ActiveServerDownload({
+    required this.mangaId,
+    required this.chapterId,
+    required this.seriesTitle,
+    required this.chapterName,
+    required this.progress,
+  });
+
+  final int mangaId;
+  final int chapterId;
+  final String seriesTitle;
+  final String chapterName;
+  final double progress;
+}
+
+/// Filters the already-loaded server queue map to chapters actually downloading.
+List<ActiveServerDownload> activeServerDownloads(
+  Iterable<DownloadDto> downloads,
+) {
+  final active =
+      downloads.where((d) => d.state == DownloadState.DOWNLOADING).toList()
+        ..sort((a, b) => a.position.compareTo(b.position));
+  return [
+    for (final d in active)
+      ActiveServerDownload(
+        mangaId: d.manga.id,
+        chapterId: d.chapter.id,
+        seriesTitle: d.manga.title,
+        chapterName: d.chapter.name,
+        progress: d.progress.clamp(0.0, 1.0),
+      ),
+  ];
+}
+
+int activeDownloadPercent(double progress) =>
+    (progress.clamp(0.0, 1.0) * 100).round();
+
+class ActiveServerDownloadsBody extends ConsumerWidget {
+  const ActiveServerDownloadsBody({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // downloadsMapProvider listens to the existing live downloadUpdates stream.
+    final entries = activeServerDownloads(ref.watch(downloadsMapProvider).values);
+    if (entries.isEmpty) {
+      return Center(
+        child: Emoticons(title: context.l10n.downloadsActiveServerEmpty),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final e = entries[index];
+        return _ActiveDownloadTile(
+          seriesTitle: e.seriesTitle,
+          chapterName: e.chapterName,
+          progress: e.progress,
+          onTap: () => MangaRoute(mangaId: e.mangaId).push(context),
+        );
+      },
+    );
+  }
+}
+
+class ActiveDeviceDownloadsBody extends ConsumerWidget {
+  const ActiveDeviceDownloadsBody({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries =
+        ref.watch(offlineActiveDownloadsProvider).value ??
+        const <OfflineActiveDownload>[];
+    if (entries.isEmpty) {
+      return Center(
+        child: Emoticons(title: context.l10n.downloadsActiveOnDeviceEmpty),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final e = entries[index];
+        return _ActiveDeviceDownloadTile(
+          key: ValueKey(e.chapterId),
+          entry: e,
+        );
+      },
+    );
+  }
+}
+
+class _ActiveDeviceDownloadTile extends ConsumerWidget {
+  const _ActiveDeviceDownloadTile({super.key, required this.entry});
+
+  final OfflineActiveDownload entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(offlineChapterProgressProvider(entry.chapterId));
+    return _ActiveDownloadTile(
+      seriesTitle: entry.seriesTitle,
+      chapterName: entry.chapterName,
+      progress: progress,
+      onTap: () => MangaRoute(mangaId: entry.mangaId).push(context),
+    );
+  }
+}
+
+class _ActiveDownloadTile extends StatelessWidget {
+  const _ActiveDownloadTile({
+    required this.seriesTitle,
+    required this.chapterName,
+    required this.progress,
+    this.onTap,
+  });
+
+  final String seriesTitle;
+  final String chapterName;
+  final double? progress;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = progress == null
+        ? 0
+        : activeDownloadPercent(progress!);
+    return ListTile(
+      leading: const Icon(FluentIcons.arrow_download_24_regular),
+      title: Text(seriesTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(chapterName, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(minHeight: 4, value: progress),
+        ],
+      ),
+      trailing: Text('$percent%', style: context.textTheme.titleSmall),
+      onTap: onTap,
+    );
+  }
+}

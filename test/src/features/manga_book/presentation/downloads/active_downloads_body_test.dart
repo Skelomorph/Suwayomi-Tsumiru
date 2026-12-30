@@ -1,0 +1,194 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// LOCAL MOD: tests for the Active Server and Active On Device downloads tabs.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model.dart';
+import 'package:tsumiru/src/features/manga_book/domain/downloads/graphql/__generated__/fragment.graphql.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/active_downloads_body.dart';
+import 'package:tsumiru/src/features/offline/data/offline_active_downloads.dart';
+import 'package:tsumiru/src/features/offline/data/offline_download_progress.dart';
+import 'package:tsumiru/src/features/offline/data/offline_repository.dart';
+import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
+
+DownloadDto _download({
+  required DownloadState state,
+  required int chapterId,
+  required String chapterName,
+  required int mangaId,
+  required String mangaTitle,
+  required double progress,
+  required int position,
+}) => Fragment$DownloadDto(
+  chapter: Fragment$DownloadDto$chapter(
+    id: chapterId,
+    name: chapterName,
+    sourceOrder: 1,
+    pageCount: 20,
+    user: Fragment$DownloadDto$chapter$user(isDownloaded: false),
+  ),
+  manga: Fragment$DownloadDto$manga(
+    id: mangaId,
+    title: mangaTitle,
+    user: Fragment$DownloadDto$manga$user(downloadCount: 0, inLibrary: true),
+  ),
+  progress: progress,
+  state: state,
+  tries: 0,
+  position: position,
+);
+
+Widget _app(Widget child) => MaterialApp(
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: child),
+);
+
+void main() {
+  test('active server downloads keep only DOWNLOADING entries in queue order', () {
+    final entries = activeServerDownloads([
+      _download(
+        state: DownloadState.QUEUED,
+        chapterId: 1,
+        chapterName: 'Chapter 1',
+        mangaId: 10,
+        mangaTitle: 'Queued Series',
+        progress: 0,
+        position: 0,
+      ),
+      _download(
+        state: DownloadState.DOWNLOADING,
+        chapterId: 2,
+        chapterName: 'Episode 2',
+        mangaId: 20,
+        mangaTitle: 'Superfish',
+        progress: 0.456,
+        position: 3,
+      ),
+      _download(
+        state: DownloadState.DOWNLOADING,
+        chapterId: 3,
+        chapterName: 'Chapter 66',
+        mangaId: 30,
+        mangaTitle: 'Star Struck',
+        progress: 0.004,
+        position: 1,
+      ),
+      _download(
+        state: DownloadState.ERROR,
+        chapterId: 4,
+        chapterName: 'Chapter 4',
+        mangaId: 40,
+        mangaTitle: 'Errored Series',
+        progress: 0,
+        position: 2,
+      ),
+    ]);
+
+    expect(entries.map((e) => e.seriesTitle), ['Star Struck', 'Superfish']);
+    expect(entries.map((e) => e.chapterName), ['Chapter 66', 'Episode 2']);
+    expect(activeDownloadPercent(entries[0].progress), 0);
+    expect(activeDownloadPercent(entries[1].progress), 46);
+  });
+
+  testWidgets('Active Server lists series, chapter and percent', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        downloadsMapProvider.overrideWithValue({
+          2: _download(
+            state: DownloadState.DOWNLOADING,
+            chapterId: 2,
+            chapterName: 'Episode 2 (ch. 2)',
+            mangaId: 20,
+            mangaTitle: 'Superfish',
+            progress: 0.5,
+            position: 1,
+          ),
+          1: _download(
+            state: DownloadState.QUEUED,
+            chapterId: 1,
+            chapterName: 'Episode 1 (ch. 1)',
+            mangaId: 20,
+            mangaTitle: 'Superfish',
+            progress: 0,
+            position: 0,
+          ),
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: _app(const ActiveServerDownloadsBody()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Superfish'), findsOneWidget);
+    expect(find.text('Episode 2 (ch. 2)'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('Episode 1 (ch. 1)'), findsNothing);
+  });
+
+  testWidgets('Active On Device lists only downloading chapters with live percent', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        offlineEnabledProvider.overrideWithValue(true),
+        offlineActiveDownloadsProvider.overrideWith(
+          (ref) => Stream.value(const [
+            OfflineActiveDownload(
+              mangaId: 20,
+              chapterId: 12,
+              seriesTitle: 'Superfish',
+              chapterName: 'Episode 2 (ch. 2)',
+            ),
+          ]),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(offlineDownloadProgressProvider.notifier)
+        .start(12, total: 8, done: 3);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: _app(const ActiveDeviceDownloadsBody()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Superfish'), findsOneWidget);
+    expect(find.text('Episode 2 (ch. 2)'), findsOneWidget);
+    expect(find.text('38%'), findsOneWidget);
+  });
+
+  testWidgets('Active On Device shows empty state when idle', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        offlineActiveDownloadsProvider.overrideWith(
+          (ref) => Stream.value(const <OfflineActiveDownload>[]),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: _app(const ActiveDeviceDownloadsBody()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ActiveDeviceDownloadsBody)),
+    )!;
+    expect(find.text(l10n.downloadsActiveOnDeviceEmpty), findsOneWidget);
+  });
+}
