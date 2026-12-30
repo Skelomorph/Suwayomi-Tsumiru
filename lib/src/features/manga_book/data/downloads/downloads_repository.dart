@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:gql/ast.dart';
 import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -20,6 +21,70 @@ import '../../domain/downloads_queue/downloads_queue_model.dart';
 import './graphql/__generated__/query.graphql.dart';
 
 part 'downloads_repository.g.dart';
+
+@visibleForTesting
+DownloadQueueSummaryData parseDownloadQueueSummary(Map<String, dynamic> map) {
+  final activeRaw = map['active'];
+  final active = <DownloadDto>[];
+  if (activeRaw is List) {
+    for (final item in activeRaw) {
+      if (item is Map) {
+        active.add(
+          Fragment$DownloadDto.fromJson(Map<String, dynamic>.from(item)),
+        );
+      }
+    }
+  }
+  final paused = <PausedSourceSummary>[];
+  final pausedRaw = map['pausedSources'];
+  if (pausedRaw is List) {
+    for (final item in pausedRaw) {
+      if (item is Map) {
+        final p = Map<String, dynamic>.from(item);
+        paused.add(
+          PausedSourceSummary(
+            sourceId: p['sourceId']?.toString() ?? '',
+            sourceName: p['sourceName'] as String?,
+            pausedAt: p['pausedAt']?.toString() ?? '',
+            pausedUntil: p['pausedUntil']?.toString() ?? '',
+            pendingCount: (p['pendingCount'] as num?)?.toInt() ?? 0,
+            setBy: p['setBy'] as String?,
+            reason: p['reason'] as String?,
+          ),
+        );
+      }
+    }
+  }
+  final parked = <ParkedSourceSummary>[];
+  final parkedRaw = map['parkedSources'];
+  if (parkedRaw is List) {
+    for (final item in parkedRaw) {
+      if (item is Map) {
+        final p = Map<String, dynamic>.from(item);
+        parked.add(
+          ParkedSourceSummary(
+            sourceId: p['sourceId']?.toString() ?? '',
+            sourceName: p['sourceName'] as String?,
+            status: (p['status'] as num?)?.toInt() ?? 0,
+            kind: p['kind'] as String?,
+            errorCode: p['errorCode'] as String?,
+            message: p['message'] as String?,
+            until: p['until']?.toString() ?? '',
+            untilMs: (p['untilMs'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      }
+    }
+  }
+  return DownloadQueueSummaryData(
+    state: fromJson$Enum$DownloaderState(map['state'] as String),
+    totalCount: (map['totalCount'] as num?)?.toInt() ?? active.length,
+    active: active,
+    pendingCount: (map['pendingCount'] as num?)?.toInt() ?? 0,
+    pausedSources: paused,
+    parkedSources: parked,
+  );
+}
 
 class DownloadsRepository {
   const DownloadsRepository(
@@ -257,67 +322,7 @@ class DownloadsRepository {
       final result = await client.query(QueryOptions(document: document));
       final raw = result.data?['downloadQueueSummary'];
       if (raw is! Map) return null;
-      final map = Map<String, dynamic>.from(raw);
-      final activeRaw = map['active'];
-      final active = <DownloadDto>[];
-      if (activeRaw is List) {
-        for (final item in activeRaw) {
-          if (item is Map) {
-            active.add(
-              Fragment$DownloadDto.fromJson(Map<String, dynamic>.from(item)),
-            );
-          }
-        }
-      }
-      final paused = <PausedSourceSummary>[];
-      final pausedRaw = map['pausedSources'];
-      if (pausedRaw is List) {
-        for (final item in pausedRaw) {
-          if (item is Map) {
-            final p = Map<String, dynamic>.from(item);
-            paused.add(
-              PausedSourceSummary(
-                sourceId: p['sourceId']?.toString() ?? '',
-                sourceName: p['sourceName'] as String?,
-                pausedAt: p['pausedAt']?.toString() ?? '',
-                pausedUntil: p['pausedUntil']?.toString() ?? '',
-                pendingCount: (p['pendingCount'] as num?)?.toInt() ?? 0,
-                setBy: p['setBy'] as String?,
-                reason: p['reason'] as String?,
-              ),
-            );
-          }
-        }
-      }
-      final parked = <ParkedSourceSummary>[];
-      final parkedRaw = map['parkedSources'];
-      if (parkedRaw is List) {
-        for (final item in parkedRaw) {
-          if (item is Map) {
-            final p = Map<String, dynamic>.from(item);
-            parked.add(
-              ParkedSourceSummary(
-                sourceId: p['sourceId']?.toString() ?? '',
-                sourceName: p['sourceName'] as String?,
-                status: (p['status'] as num?)?.toInt() ?? 0,
-                kind: p['kind'] as String?,
-                errorCode: p['errorCode'] as String?,
-                message: p['message'] as String?,
-                until: p['until']?.toString() ?? '',
-                untilMs: (p['untilMs'] as num?)?.toInt() ?? 0,
-              ),
-            );
-          }
-        }
-      }
-      return DownloadQueueSummaryData(
-        state: fromJson$Enum$DownloaderState(map['state'] as String),
-        totalCount: (map['totalCount'] as num?)?.toInt() ?? active.length,
-        active: active,
-        pendingCount: (map['pendingCount'] as num?)?.toInt() ?? 0,
-        pausedSources: paused,
-        parkedSources: parked,
-      );
+      return parseDownloadQueueSummary(Map<String, dynamic>.from(raw));
     } catch (_) {
       return null;
     }

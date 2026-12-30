@@ -1,0 +1,65 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// LOCAL MOD: tests for parsing the queue summary including parked/blocked sources.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tsumiru/src/features/manga_book/data/downloads/downloads_repository.dart';
+
+void main() {
+  test('parses paused and parked sources from queue summary', () {
+    final summary = parseDownloadQueueSummary({
+      'state': 'STARTED',
+      'totalCount': 297,
+      'pendingCount': 189,
+      'pausedSources': [
+        {
+          'sourceId': '6084907896154116083',
+          'sourceName': 'MangaFire',
+          'pausedAt': '2026-12-30T16:15:00Z',
+          'pausedUntil': '2026-12-31T16:15:00Z',
+          'pendingCount': 189,
+          'setBy': 'user:1',
+          'reason': 'admin pause',
+        },
+      ],
+      'parkedSources': [
+        {
+          'sourceId': '6084907896154116083',
+          'sourceName': 'MangaFire',
+          'status': 403,
+          'kind': 'BLOCKED',
+          'errorCode': 'CLOUDFLARE_BLOCKED',
+          'message': 'Blocked by Cloudflare (IP blocked) - paused until 2026-12-31 04:15:45 UTC',
+          'until': '2026-12-31T04:15:45Z',
+          'untilMs': 1798690545000,
+        },
+      ],
+      'active': <dynamic>[],
+    });
+    expect(summary.totalCount, 297);
+    expect(summary.pendingCount, 189);
+    expect(summary.pausedSources.single.displayName, 'MangaFire');
+    expect(summary.pausedSources.single.pendingCount, 189);
+    expect(summary.parkedSources.single.displayName, 'MangaFire');
+    expect(summary.parkedSources.single.kind, 'BLOCKED');
+    expect(summary.parkedSources.single.errorCode, 'CLOUDFLARE_BLOCKED');
+    expect(summary.parkedSources.single.status, 403);
+    expect(summary.parkedSources.single.untilMs, 1798690545000);
+    expect(
+      summary.parkedSources.single.message,
+      contains('Blocked by Cloudflare'),
+    );
+  });
+
+  test('older summary without parkedSources parses with an empty list', () {
+    final summary = parseDownloadQueueSummary({
+      'state': 'STOPPED',
+      'totalCount': 0,
+      'pendingCount': 0,
+      'pausedSources': <dynamic>[],
+      'active': <dynamic>[],
+    });
+    expect(summary.parkedSources, isEmpty);
+    expect(summary.pausedSources, isEmpty);
+  });
+}
