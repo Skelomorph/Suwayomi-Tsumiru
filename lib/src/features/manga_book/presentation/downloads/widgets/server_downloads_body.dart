@@ -515,15 +515,12 @@ class ServerDownloadsBody extends HookConsumerWidget {
                   if (expandedSources.value.contains(group.key))
                     SliverReorderableList(
                       itemCount: group.value.length,
-                      onReorder: !canDownload || selecting
+                      onReorderItem: !canDownload || selecting
                           ? (_, _) {}
                           : (oldIndex, newIndex) =>
                                 reorderInGroup(group.value, oldIndex, newIndex),
-                      itemBuilder: (context, index) => queueTile(
-                        group.value[index],
-                        index,
-                        dragIndex: index,
-                      ),
+                      itemBuilder: (context, index) =>
+                          queueTile(group.value[index], index),
                     ),
                 ],
             ],
