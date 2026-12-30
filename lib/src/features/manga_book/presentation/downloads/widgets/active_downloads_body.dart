@@ -80,19 +80,29 @@ class ActiveServerDownloadsBody extends ConsumerWidget {
 }
 
 /// Polls the lightweight summary query while Active Server / Server pause UI is visible.
+/// Transient poll failures are retried instead of killing the stream and falling back
+/// to a stale full-queue map; only an initial unsupported-server failure falls back.
 final activeServerQueueSummaryProvider =
     StreamProvider.autoDispose<DownloadQueueSummaryData>((ref) async* {
       final repo = ref.watch(downloadsRepositoryProvider);
+      var hasValue = false;
+      var consecutiveFailures = 0;
       while (true) {
-        final summary = await repo.getDownloadQueueSummary();
-        if (summary == null) {
-          throw StateError(
-            'downloadQueueSummary is not supported by this server',
-          );
-        }
-        yield summary;
-        await Future<void>.delayed(const Duration(seconds: 2));
         if (!ref.mounted) return;
+        final summary = await repo.getDownloadQueueSummary();
+        if (summary != null) {
+          hasValue = true;
+          consecutiveFailures = 0;
+          yield summary;
+        } else {
+          consecutiveFailures++;
+          if (!hasValue && consecutiveFailures >= 3) {
+            throw StateError(
+              'downloadQueueSummary is not supported by this server',
+            );
+          }
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
       }
     });
 

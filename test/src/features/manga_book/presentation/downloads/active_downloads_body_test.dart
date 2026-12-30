@@ -5,6 +5,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tsumiru/src/features/manga_book/data/downloads/downloads_repository.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/active_downloads_body.dart';
@@ -46,7 +47,48 @@ Widget _app(Widget child) => MaterialApp(
   home: Scaffold(body: child),
 );
 
+class _FakeSummaryRepo extends Fake implements DownloadsRepository {
+  _FakeSummaryRepo(this.responses);
+  final List<DownloadQueueSummaryData?> responses;
+  int calls = 0;
+
+  @override
+  Future<DownloadQueueSummaryData?> getDownloadQueueSummary() async {
+    final index = calls < responses.length ? calls : responses.length - 1;
+    calls++;
+    return responses[index];
+  }
+}
+
 void main() {
+  test(
+    'active server summary retries transient failures instead of dying',
+    () async {
+      final repo = _FakeSummaryRepo([
+        null,
+        const DownloadQueueSummaryData(
+          state: DownloaderState.STARTED,
+          totalCount: 42,
+          active: [],
+        ),
+      ]);
+      final container = ProviderContainer(
+        overrides: [downloadsRepositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(
+        activeServerQueueSummaryProvider,
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      final summary = await container.read(
+        activeServerQueueSummaryProvider.future,
+      );
+      expect(summary.totalCount, 42);
+      expect(repo.calls, 2);
+    },
+  );
+
   test('active server downloads keep only DOWNLOADING entries in queue order', () {
     final entries = activeServerDownloads([
       _download(
