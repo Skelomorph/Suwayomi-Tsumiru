@@ -24,6 +24,7 @@ class BackgroundDownloadController {
   Future<void> onEnqueued(List<int> chapterIds) async {}
   Future<void> requestStart({bool userInitiated = false}) async {}
   Future<void> onRemoved(int chapterId) async {}
+  Future<void> onRemovedMany(Iterable<int> chapterIds) async {}
   Future<void> recordChapterDeleted(int chapterId, int newGeneration) async {}
   Future<void> onWifiOnlyChanged(bool value) async {}
   Future<T> changeIdentity<T>(
