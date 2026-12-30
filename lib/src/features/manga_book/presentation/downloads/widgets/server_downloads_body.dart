@@ -410,7 +410,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
       (data) {
         if (data == null) {
           return Emoticons(title: context.l10n.errorSomethingWentWrong);
-        } else if (visibleIds.isBlank) {
+        } else if (visibleIds.isBlank && pausedSources.isEmpty) {
           return Emoticons(title: context.l10n.noDownloads);
         } else {
           final downloadsCount = (manageAll

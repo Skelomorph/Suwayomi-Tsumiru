@@ -15,6 +15,7 @@ import 'package:tsumiru/src/features/manga_book/domain/downloads/downloads_model
 import 'package:tsumiru/src/features/manga_book/domain/downloads/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/domain/downloads_queue/graphql/__generated__/fragment.graphql.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
+import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/active_downloads_body.dart';
 import 'package:tsumiru/src/features/manga_book/presentation/downloads/widgets/server_downloads_body.dart';
 import 'package:tsumiru/src/global_providers/global_providers.dart';
 import 'package:tsumiru/src/l10n/generated/app_localizations.dart';
@@ -191,4 +192,73 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Server tab shows paused sources with pending count and resume action', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues(const {});
+    final prefs = await SharedPreferences.getInstance();
+    final status = Fragment$DownloadStatusDto(
+      state: DownloaderState.STOPPED,
+      queue: const [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settledAccountAccessProvider.overrideWithValue(
+            AccountAccess(capability: AccountCapability.unsupported),
+          ),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          downloadsMapProvider.overrideWithValue(const {}),
+          sourceListProvider.overrideWith(
+            (ref) => Future.value(const <SourceDto>[]),
+          ),
+          activeServerQueueSummaryProvider.overrideWith(
+            (ref) => Stream.value(
+              DownloadQueueSummaryData(
+                state: DownloaderState.STOPPED,
+                totalCount: 0,
+                active: const [],
+                pendingCount: 2,
+                pausedSources: const [
+                  PausedSourceSummary(
+                    sourceId: 'src-a',
+                    sourceName: 'Source A',
+                    pausedAt: '2026-12-30T10:00:00Z',
+                    pausedUntil: '2027-01-02T12:00:00Z',
+                    pendingCount: 2,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ServerDownloadsBody(
+              downloadsChapterIds: const [],
+              queueStatus: AsyncValue.data(status),
+              toast: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ServerDownloadsBody)),
+    )!;
+    expect(find.text('${l10n.downloadsPausedSources} (1)'), findsOneWidget);
+    expect(find.text('Source A'), findsOneWidget);
+    expect(find.textContaining('Paused until'), findsOneWidget);
+    expect(find.textContaining('2 pending'), findsOneWidget);
+    expect(find.text(l10n.downloadsResumeSourceNow), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
