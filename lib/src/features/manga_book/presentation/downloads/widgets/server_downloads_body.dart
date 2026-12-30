@@ -92,35 +92,33 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final sources = (desktop || queuedExpanded.value)
         ? ref.watch(sourceListProvider).value
         : null;
+    String sourceLabel(String? sourceId) =>
+        sources?.where((source) => source.id == sourceId).firstOrNull?.name ??
+        context.l10n.unknownSource;
     Future<void> pauseSource(String? sourceId, int days) async {
       if (sourceId == null) return;
+      final label = pausedById[sourceId]?.displayName ?? sourceLabel(sourceId);
+      final message = context.l10n.downloadsSourcePaused(label, days);
       try {
         await ref
             .read(downloadsRepositoryProvider)
             .pauseDownloadSource(sourceId: sourceId, durationDays: days);
         ref.invalidate(activeServerQueueSummaryProvider);
-        toast?.show(
-          context.l10n.downloadsSourcePaused(
-            pausedById[sourceId]?.displayName ?? sourceLabel(sourceId),
-            days,
-          ),
-        );
+        toast?.show(message);
       } catch (error) {
         toast?.showError('$error');
       }
     }
 
     Future<void> resumeSource(String sourceId) async {
+      final label = pausedById[sourceId]?.displayName ?? sourceLabel(sourceId);
+      final message = context.l10n.downloadsSourceResumed(label);
       try {
         await ref
             .read(downloadsRepositoryProvider)
             .resumeDownloadSource(sourceId);
         ref.invalidate(activeServerQueueSummaryProvider);
-        toast?.show(
-          context.l10n.downloadsSourceResumed(
-            pausedById[sourceId]?.displayName ?? sourceLabel(sourceId),
-          ),
-        );
+        toast?.show(message);
       } catch (error) {
         toast?.showError('$error');
       }
@@ -242,9 +240,6 @@ class ServerDownloadsBody extends HookConsumerWidget {
         }
       },
     );
-    String sourceLabel(String? sourceId) =>
-        sources?.where((source) => source.id == sourceId).firstOrNull?.name ??
-        context.l10n.unknownSource;
     void reorderInGroup(List<int> ids, int oldIndex, int newIndex) {
       final target = newIndex >= ids.length
           ? downloadsChapterIds.length
@@ -774,7 +769,7 @@ class _QueuedSourceHeader extends StatelessWidget {
               color: context.theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (menu != null) menu!,
+          ?menu,
           const SizedBox(width: 8),
           _ExpandChevron(expanded: expanded),
         ],
