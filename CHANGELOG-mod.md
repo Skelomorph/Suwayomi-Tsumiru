@@ -6,6 +6,11 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 
 ### Features
 - **Downloads Active tabs**: added **Active Server** and **Active On Device** tabs to the Downloads page. They list only the chapters currently downloading, showing the series name, chapter name, and % progress with a progress bar. Active Server reuses the existing live server queue map (no extra server request); Active On Device uses a targeted local database query plus live page progress.
+- **Server downloads tab layout**: active downloads are always shown at the top; queued chapters are collapsed by default in a Queued section with per-source collapsible groups (lazy sliver lists, so expanding one source does not build the rest).
+
+### Performance
+- Offline queue-full skips no longer log repeated stack traces and reconciliation stops once the device queue cap is reached.
+- Queue-cap checks use SQL counts instead of loading pending chapter rows; pending state watchers select only needed columns; Android worker page events use cached chapter generations instead of a database read per page.
 
 ## 1.8.0-mod.4.2 - 2026-12-30
 

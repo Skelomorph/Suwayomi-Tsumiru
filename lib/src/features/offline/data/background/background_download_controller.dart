@@ -123,7 +123,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   bool _handoffForce = false;
   int _restrictionEpoch = 0;
   Future<void> _notificationTail = Future.value();
-  StreamSubscription<List<OfflineChapter>>? _pendingSub;
+  StreamSubscription<String>? _pendingSub;
   StreamSubscription<Object?>? _powerSub;
   bool _powerChangesWired = false;
 
