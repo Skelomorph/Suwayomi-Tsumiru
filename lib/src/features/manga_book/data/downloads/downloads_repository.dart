@@ -70,7 +70,7 @@ DownloadQueueSummaryData parseDownloadQueueSummary(Map<String, dynamic> map) {
             errorCode: p['errorCode'] as String?,
             message: p['message'] as String?,
             until: p['until']?.toString() ?? '',
-            untilMs: (p['untilMs'] as num?)?.toInt() ?? 0,
+            untilMs: int.tryParse(p['untilMs']?.toString() ?? '') ?? 0,
           ),
         );
       }

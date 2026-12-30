@@ -31,7 +31,8 @@ void main() {
           'errorCode': 'CLOUDFLARE_BLOCKED',
           'message': 'Blocked by Cloudflare (IP blocked) - paused until 2026-12-31 04:15:45 UTC',
           'until': '2026-12-31T04:15:45Z',
-          'untilMs': 1798690545000,
+          // GraphQL Long scalar serializes as a string on the wire.
+          'untilMs': '1798690545000',
         },
       ],
       'active': <dynamic>[],
