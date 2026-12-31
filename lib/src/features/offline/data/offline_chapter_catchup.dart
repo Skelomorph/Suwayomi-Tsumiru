@@ -613,6 +613,7 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
     unawaited(
       flushArchiveDownloadConfirmations(container.read, isCurrent: current),
     );
+    unawaited(_runAutoRetryCheck(container));
   } catch (e) {
     logger.w('Offline: chapter catch-up pass failed: $e');
   } finally {
