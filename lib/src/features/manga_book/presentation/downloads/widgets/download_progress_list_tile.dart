@@ -385,7 +385,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                       child: Text(
                         _stateText(context, downloadUpdate, liveProgress),
                         textAlign: TextAlign.right,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: context.textTheme.bodySmall?.copyWith(
                           color: showErrorColor
@@ -394,32 +394,36 @@ class DownloadProgressListTile extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: 44,
-                      child: (isError || hasErrorMessage) && hovered.value
-                          ? IconButton(
-                              tooltip: context.l10n.retry,
-                              icon: const Icon(FluentIcons.replay_24_regular),
-                              onPressed: canDownload ? retryNow : null,
-                            )
-                          : null,
-                    ),
-                    SizedBox(
-                      width: 40,
-                      child: hovered.value
-                          ? Listener(
-                              onPointerDown: (event) =>
-                                  pointer.value = event.position,
-                              child: IconButton(
-                                tooltip: context.l10n.more,
+                    // Hover-only actions must not reserve width on touch/tablet
+                    // layouts; doing so ellipsized the status text despite free space.
+                    if (hovered.value)
+                      SizedBox(
+                        width: 44,
+                        child: (isError || hasErrorMessage)
+                            ? IconButton(
+                                tooltip: context.l10n.retry,
                                 icon: const Icon(
-                                  FluentIcons.more_vertical_24_regular,
+                                  FluentIcons.replay_24_regular,
                                 ),
-                                onPressed: () => openMenu(pointer.value),
-                              ),
-                            )
-                          : null,
-                    ),
+                                onPressed: canDownload ? retryNow : null,
+                              )
+                            : null,
+                      ),
+                    if (hovered.value)
+                      SizedBox(
+                        width: 40,
+                        child: Listener(
+                          onPointerDown: (event) =>
+                              pointer.value = event.position,
+                          child: IconButton(
+                            tooltip: context.l10n.more,
+                            icon: const Icon(
+                              FluentIcons.more_vertical_24_regular,
+                            ),
+                            onPressed: () => openMenu(pointer.value),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
