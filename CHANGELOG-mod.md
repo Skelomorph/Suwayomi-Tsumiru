@@ -2,7 +2,9 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
-## Unreleased (branch test build; not a GitHub release)
+## 1.8.0-mod.4.3 - 2026-12-31
+
+Backlog review: #20 keep-rule backfill, #12 performance, and #21/#24 build/label verification are complete; #14 and #23 remain deferred by user per `HomeLab/docs/suwayomi-backlog.md`.
 
 ### Features
 - **Downloads Active tabs**: added **Active Server** and **Active On Device** tabs to the Downloads page. They list only the chapters currently downloading, showing the series name, chapter name, and % progress with a progress bar. Active Server reuses the existing live server queue map (no extra server request); Active On Device uses a targeted local database query plus live page progress.
@@ -24,6 +26,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 ### Bug Fixes
 - **Keep-rule changes blocked by full server-fetch budget:** setting a keep rule (or applying a pulled rule change) now sends its first per-series batch even when the rolling pending budget is exhausted, instead of silently selecting zero chapters. Stale/errored/absent pending obligations are pruned against the live server queue after a short grace instead of blocking new work for the 2-hour TTL, and the reconciler only charges server-fetch attempts for chapters actually enqueued.
 - **Side-by-side app label:** the side-by-side variant (`.mod` package/bundle ID) is now labeled **Tsumiru Mod Side** on Android and iOS, distinguishing it from the same-ID **Tsumiru Mod** app while keeping existing installs/data intact.
+- Version bumped to `1.8.0-mod.4.3+6009`.
 
 ## 1.8.0-mod.4.2 - 2026-12-30
 
