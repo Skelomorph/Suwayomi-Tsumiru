@@ -11,6 +11,8 @@ import '../../account/data/account_permission.dart';
 import 'offline_media_storage.dart';
 import 'offline_page_store.dart';
 
+const kServerDeviceChapterConcurrency = 3;
+
 /// A 401 that permits one auth refresh and retry.
 class PageAuthException implements Exception {
   const PageAuthException();

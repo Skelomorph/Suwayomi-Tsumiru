@@ -83,7 +83,9 @@ class DownloadTaskHandler extends TaskHandler {
   var _sawNewWork = false;
 
   // In-flight work has left the queue; exclude it when merging resumed drift rows.
-  int? _inFlight;
+  final Set<int> _inFlight = <int>{};
+  int _pageConcurrency = 4;
+  Future<void> _logTail = Future.value();
 
   var _stopping = false;
   Future<void>? _drainFuture;
@@ -152,6 +154,13 @@ class DownloadTaskHandler extends TaskHandler {
     }
 
     _wifiOnly = order.wifiOnly;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _pageConcurrency =
+          (prefs.getInt(DBKeys.offlineDownloadConcurrency.name) ??
+                  DBKeys.offlineDownloadConcurrency.initial as int)
+              .clamp(1, 10);
+    } catch (_) {}
 
     _lock = BackgroundDownloadLock(File('${order.baseDir}/.bg_lock'));
     var acquired = await _lock!.acquire('fgs');
@@ -280,7 +289,7 @@ class DownloadTaskHandler extends TaskHandler {
       applyBackgroundAuthHeaders(headers, _record);
       headers['X-Tsumiru-Device-Id'] = deviceId;
       headers['X-Tsumiru-Device-Name'] = deviceName;
-      final active = _inFlight;
+      final active = _inFlight.isEmpty ? null : _inFlight.first;
       final progress = active != null && _total > 0
           ? (_done / _total).clamp(0.0, 1.0)
           : null;
@@ -291,7 +300,7 @@ class DownloadTaskHandler extends TaskHandler {
             body: jsonEncode({
               'name': deviceName,
               'queuedChapterIds': _queue.toList(),
-              'downloadingChapterIds': [?active],
+              'downloadingChapterIds': _inFlight.toList(),
               'currentChapterId': ?active,
               'currentProgress': ?progress,
             }),
@@ -333,7 +342,7 @@ class DownloadTaskHandler extends TaskHandler {
         final generation = data['gen'] as int? ?? 0;
         if (generation < (_genOf[id] ?? 0)) break;
         if (_downloadedGen[id] == generation) break;
-        if (id == _inFlight) break; // already downloading — don't double-queue
+        if (_inFlight.contains(id)) break; // already downloading - don't double-queue
         // A newer-generation add supersedes prior cancellation and must stamp its own events.
         _cancelled.remove(id);
         _genOf[id] = generation;
@@ -471,33 +480,81 @@ class DownloadTaskHandler extends TaskHandler {
     await _lock?.release();
   }
 
+  Future<void> _appendDrainedLog() {
+    final next = _logTail.then((_) => _log.appendDrained());
+    _logTail = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _appendChapterLog({
+    required int chapterId,
+    required String status,
+    required int pages,
+    required int bytes,
+    int generation = 0,
+    String? reason,
+  }) {
+    final next = _logTail.then(
+      (_) => _log.appendChapter(
+        chapterId: chapterId,
+        status: status,
+        pages: pages,
+        bytes: bytes,
+        generation: generation,
+        reason: reason,
+      ),
+    );
+    _logTail = next.catchError((Object _) {});
+    return next;
+  }
+
   Future<void> _drain() async {
-    while (!_stopping && !_paused) {
-      final next = _queue.where((c) => !_cancelled.contains(c)).firstOrNull;
-      if (next == null) {
+    final active = <Future<void>>{};
+    var parked = false;
+    while (!_stopping && !_paused && !parked) {
+      while (active.length < kServerDeviceChapterConcurrency) {
+        final next = _queue
+            .where(
+              (c) => !_cancelled.contains(c) && !_inFlight.contains(c),
+            )
+            .firstOrNull;
+        if (next == null) break;
+        _queue.remove(next);
+        _inFlight.add(next);
+        final mangaId = _mangaOf[next]!;
+        late final Future<void> task;
+        task = _downloadChapter(next, mangaId)
+            .then((chapterParked) {
+              if (chapterParked) parked = true;
+            })
+            .whenComplete(() {
+              _inFlight.remove(next);
+              active.remove(task);
+            });
+        active.add(task);
+      }
+      if (active.isEmpty) {
         if (_sawNewWork) {
           _sawNewWork = false;
           continue;
         }
         // Record drain before self-stop so main can pick up work queued during shutdown.
-        await _log.appendDrained();
+        await _appendDrainedLog();
         if (_stopping) return;
         _sendEvent({'kind': 'drained'});
         await _releaseOwnership();
         await FlutterForegroundTask.stopService();
         return;
       }
-      _queue.remove(next);
-      _inFlight = next;
-      final parked = await _downloadChapter(next, _mangaOf[next]!);
-      _inFlight = null;
-      if (_stopping) return;
-      if (parked) {
-        // Park without a drained marker; drift retains the queue for reconnect.
-        await _releaseOwnership();
-        await FlutterForegroundTask.stopService();
-        return;
-      }
+      await Future.any(active.toList());
+    }
+    await Future.wait(active.toList());
+    if (_stopping) return;
+    if (parked) {
+      // Park without a drained marker; drift retains the queue for reconnect.
+      await _releaseOwnership();
+      await FlutterForegroundTask.stopService();
+      return;
     }
     // Pause preserves drift work and must not emit a drained marker.
     if (_paused && !_stopping) {
@@ -539,7 +596,7 @@ class DownloadTaskHandler extends TaskHandler {
       return true;
     }
     if (urls.isEmpty) {
-      await _log.appendChapter(
+      await _appendChapterLog(
         chapterId: chapterId,
         status: 'error',
         reason: errorMessage,
@@ -614,7 +671,7 @@ class DownloadTaskHandler extends TaskHandler {
 
     if (status != null) {
       // The committer measures final bytes after promotion.
-      await _log.appendChapter(
+      await _appendChapterLog(
         chapterId: chapterId,
         status: status,
         pages: urls.length,
@@ -693,7 +750,7 @@ class DownloadTaskHandler extends TaskHandler {
       baseDir: _paths.baseDir,
     );
     if (!saved || !current()) return;
-    await _log.appendChapter(
+    await _appendChapterLog(
       chapterId: chapterId,
       status: 'permissionDenied',
       pages: 0,
@@ -763,7 +820,7 @@ class DownloadTaskHandler extends TaskHandler {
 
   ChapterDownloadEngine _buildEngine() => ChapterDownloadEngine(
     writePage: _store,
-    parallelPageLimit: 1,
+    parallelPageLimit: _pageConcurrency,
     fetchPage: (pageUrl) async {
       await _broker.refreshIfDue(_record);
       final (url, headers) = _authedPageRequest(pageUrl);

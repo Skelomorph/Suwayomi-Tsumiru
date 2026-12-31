@@ -170,6 +170,37 @@ void main() {
     expect(downloaded, isEmpty);
   });
 
+  test(
+    'archived chapters bypass the source download queue and queue on device',
+    () async {
+      await db.upsertMangaMetadata(
+        id: 1,
+        title: 'M',
+        updatedAt: DateTime(2026),
+      );
+      await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+      await seedChapter(1, 1, read: false, serverDl: false);
+      await seedChapter(2, 2, read: false, serverDl: false);
+      final downloaded = <int>[];
+      final server = <int>[];
+      final r = await OfflineReconciler(
+        db: db,
+        nets: SafetyNetConfig.off,
+        onDownload: (id) async => downloaded.add(id),
+        onEvict: (_) async {},
+        now: DateTime(2026, 3, 1),
+        onServerDownload: (ids) async {
+          server.addAll(ids);
+          return ids;
+        },
+        archivedChapterIds: const {1},
+      ).reconcileManga(1);
+      expect(downloaded, [1]);
+      expect(server, {2});
+      expect(r.toDownload, {1});
+    },
+  );
+
   // ── RC6: orphaned chapters are evicted ──────────────────────────────────────
 
   // ── RC5: convergence under storage cap ──────────────────────────────────────

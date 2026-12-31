@@ -23,6 +23,7 @@ import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../offline/data/background/background_download_controller_shim.dart';
 import '../../offline/data/background/catchup_work_spec.dart';
+import '../../offline/data/offline_archive_chapters.dart';
 import '../../offline/data/offline_background_downloads.dart';
 import '../../offline/data/offline_chapter_catchup.dart';
 import '../../offline/data/offline_download_permission.dart';
@@ -230,6 +231,8 @@ Future<bool> migrateOfflineLocalState(
             if (!current() || !downloadPermissionAllowed(container.read)) {
               return;
             }
+            final archivedIds = await loadArchivedChapterIds(container.read);
+            if (!current()) return;
             final reconciled = await container
                 .read(backgroundDownloadControllerProvider)
                 .withOwnership(() async {
@@ -252,6 +255,7 @@ Future<bool> migrateOfflineLocalState(
                     nets: nets,
                     mangaId: id,
                     deleteWhileReadingSlots: deleteSlots,
+                    archivedChapterIds: archivedIds,
                     enqueueServerDownload: (ids) async {
                       if (!current()) return const <int>{};
                       await downloads.addChaptersBatchToDownloadQueue(ids);

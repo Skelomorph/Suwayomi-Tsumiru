@@ -60,6 +60,7 @@ import 'background/catchup_work_spec.dart';
 import 'chapter_commit.dart';
 import 'chapter_download_engine.dart';
 import 'keep_rule_sync.dart';
+import 'offline_archive_chapters.dart';
 import 'offline_awaiting_server_downloads.dart';
 import 'offline_background_downloads.dart';
 import 'offline_chapter_catchup.dart';
@@ -923,6 +924,8 @@ Future<void> _resolveReadDeletes(
       final manager = read(offlineDownloadManagerProvider);
       final coordinator = read(offlineDownloadCoordinatorProvider);
       if (manager != null && coordinator != null && current()) {
+        final archivedIds = await loadArchivedChapterIds(read);
+        if (!current()) return;
         await reconcileMangaCore(
           db: read(offlineDatabaseProvider),
           repo: read(offlineRepositoryProvider),
@@ -934,6 +937,7 @@ Future<void> _resolveReadDeletes(
           deleteWhileReadingSlots: s.deleteWhileReading + 1,
           downloadProtectionWindow:
               read(localDownloadProtectionWindowProvider) ?? false,
+          archivedChapterIds: archivedIds,
           enqueueServerDownload: (ids) async {
             final selected = await enqueueServerDownloadBatch(read, ids);
             if (selected.isNotEmpty) {
@@ -1870,6 +1874,7 @@ Future<void> reconcileMangaCore({
   int deleteWhileReadingSlots = 0,
   Set<int> newlyReadChapterIds = const {},
   bool downloadProtectionWindow = false,
+  Set<int> archivedChapterIds = const {},
 }) async {
   Future<void> verifyCurrentPermission() async {
     if (isCurrent?.call() == false) throw const AccountPermissionUnavailable();
@@ -1897,6 +1902,7 @@ Future<void> reconcileMangaCore({
     deleteWhileReadingSlots: deleteWhileReadingSlots,
     newlyReadChapterIds: newlyReadChapterIds,
     downloadProtectionWindow: downloadProtectionWindow,
+    archivedChapterIds: archivedChapterIds,
     now: DateTime.now(),
     // Only queue here; the caller owns starting downloads. Isolate individual queue failures.
     onDownload: (id) async {
@@ -2044,6 +2050,8 @@ Future<void> _reconcileAccountManga(
     DBKeys.offlineCatchUpAwaitingPull,
   );
   final watch = Stopwatch()..start();
+  final archivedIds = await loadArchivedChapterIds(read);
+  if (!current()) return;
   // Worker obligations can change the chapter states the plan reads.
   if (await adoptWorkerObligations(read)) {
     if (!current()) return;
@@ -2061,6 +2069,7 @@ Future<void> _reconcileAccountManga(
       newlyReadChapterIds: newlyReadChapterIds,
       downloadProtectionWindow:
           read(localDownloadProtectionWindowProvider) ?? false,
+      archivedChapterIds: archivedIds,
     );
     if (!preview.effective) {
       logReconcileTiming(
@@ -2096,6 +2105,7 @@ Future<void> _reconcileAccountManga(
       newlyReadChapterIds: newlyReadChapterIds,
       downloadProtectionWindow:
           read(localDownloadProtectionWindowProvider) ?? false,
+      archivedChapterIds: archivedIds,
       enqueueServerDownload: (ids) async {
         if (!current()) throw StateError('Authentication session changed');
         await verifyDownloadPermission(read);
@@ -2145,6 +2155,7 @@ Future<ReconcilePreview> previewMangaReconcile({
   int deleteWhileReadingSlots = 0,
   Set<int> newlyReadChapterIds = const {},
   bool downloadProtectionWindow = false,
+  Set<int> archivedChapterIds = const {},
 }) => _previewReconciler(
   db: db,
   nets: nets,
@@ -2153,6 +2164,7 @@ Future<ReconcilePreview> previewMangaReconcile({
   deleteWhileReadingSlots: deleteWhileReadingSlots,
   newlyReadChapterIds: newlyReadChapterIds,
   downloadProtectionWindow: downloadProtectionWindow,
+  archivedChapterIds: archivedChapterIds,
 ).preview(mangaId);
 
 // Plans without acting: every action is a no-op.
@@ -2164,6 +2176,7 @@ OfflineReconciler _previewReconciler({
   int deleteWhileReadingSlots = 0,
   Set<int> newlyReadChapterIds = const {},
   bool downloadProtectionWindow = false,
+  Set<int> archivedChapterIds = const {},
 }) => OfflineReconciler(
   db: db,
   nets: nets,
@@ -2175,6 +2188,7 @@ OfflineReconciler _previewReconciler({
   deleteWhileReadingSlots: deleteWhileReadingSlots,
   newlyReadChapterIds: newlyReadChapterIds,
   downloadProtectionWindow: downloadProtectionWindow,
+  archivedChapterIds: archivedChapterIds,
 );
 
 // Series whose chapters the launch pass reads in one query.
@@ -2209,6 +2223,11 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
   final background = container.read(backgroundDownloadControllerProvider);
   final watch = Stopwatch()..start();
   final library = await db.libraryManga();
+  final archivedIds = await loadArchivedChapterIds(container.read);
+  if (!current()) return;
+  unawaited(
+    flushArchiveDownloadConfirmations(container.read, isCurrent: current),
+  );
   // Plan unlocked so a launch with nothing to change never stops downloads.
   var targets = [for (final m in library) m.id];
   if (await adoptWorkerObligations(container.read)) {
@@ -2222,6 +2241,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
       deleteWhileReadingSlots: container
           .read(localDeleteSettingsProvider)
           .deleteWhileReading,
+      archivedChapterIds: archivedIds,
     );
     for (var i = 0; i < library.length; i += _launchPlanBatch) {
       if (!current()) return;
@@ -2264,6 +2284,7 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
         deleteWhileReadingSlots: container
             .read(localDeleteSettingsProvider)
             .deleteWhileReading,
+        archivedChapterIds: archivedIds,
         withOwnership: background.withOwnership,
         removeFromWorker: (id, gen) async {
           if (!current()) throw StateError('Authentication session changed');

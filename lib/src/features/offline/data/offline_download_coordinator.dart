@@ -37,6 +37,7 @@ class OfflineDownloadCoordinator {
     this.isCurrentSession,
     this.onProgress,
     this.onProgressDone,
+    this.onChapterDownloaded,
   });
 
   final OfflineDatabase db;
@@ -47,6 +48,9 @@ class OfflineDownloadCoordinator {
   final DownloadProgressSink? onProgress;
 
   final void Function(int chapterId)? onProgressDone;
+
+  /// Called after a chapter commits to the device (e.g. archive confirmation).
+  final Future<void> Function(int chapterId)? onChapterDownloaded;
 
   /// Signals outages so reconnect can restart a parked queue.
   void Function()? onServerUnreachable;
@@ -284,10 +288,15 @@ class OfflineDownloadCoordinator {
 
       if (outcome.cancelled) return; // leave staging; resume later
       if (outcome.error != null && isPermissionDenied(outcome.error!)) {
+        final firstDenial = !_permissionHeld;
         _permissionHeld = true;
         if (!await _ownsAttempt(chapter)) return;
-        await onPermissionDenied?.call();
-        await _applyTerminalError(chapter);
+        if (firstDenial) {
+          await onPermissionDenied?.call();
+          await _applyTerminalError(chapter);
+        } else {
+          await _requeueAfterPermissionDenial(chapter);
+        }
         return;
       }
       if (outcome.offline) {
@@ -315,12 +324,15 @@ class OfflineDownloadCoordinator {
         '${chapter.id} (manga ${chapter.mangaId})',
       );
       if (isPaused || isCurrentSession?.call() == false) return;
-      await commitStagedChapter(
+      final result = await commitStagedChapter(
         db: db,
         store: store,
         mangaId: chapter.mangaId,
         chapterId: chapter.id,
       );
+      if (result == ChapterCommitResult.committed) {
+        await onChapterDownloaded?.call(chapter.id);
+      }
     } catch (e) {
       final cause = e is OperationMessageException ? e.exception : e;
       if (cause is AccountPermissionUnavailable ||
@@ -328,10 +340,15 @@ class OfflineDownloadCoordinator {
           isAuthenticationRequired(cause)) {
         _permissionHeld = true;
       } else if (isPermissionDenied(cause)) {
+        final firstDenial = !_permissionHeld;
         _permissionHeld = true;
         if (!await _ownsAttempt(chapter)) return;
-        await onPermissionDenied?.call();
-        await _applyTerminalError(chapter);
+        if (firstDenial) {
+          await onPermissionDenied?.call();
+          await _applyTerminalError(chapter);
+        } else {
+          await _requeueAfterPermissionDenial(chapter);
+        }
       } else if (isConnectionError(cause)) {
         // Park on connection failures so a fast proxy error cannot hot-loop the head.
         _pausedForOffline = true;
@@ -406,6 +423,18 @@ class OfflineDownloadCoordinator {
         );
       });
 
+  Future<void> _requeueAfterPermissionDenial(OfflineChapter chapter) =>
+      db.transaction(() async {
+        if (!await _ownsAttempt(chapter)) return;
+        final latest = await db.chapterById(chapter.id);
+        if (latest?.deviceState == OfflineDeviceState.downloading) {
+          await db.setChapterDeviceState(
+            chapter.id,
+            OfflineDeviceState.queued,
+          );
+        }
+      });
+
   /// Single-flight; resumes stranded downloads before queued chapters.
   Future<void> pumpDownloads() async {
     // Android workers own downloading; a second isolate writing these files would corrupt them.
@@ -416,12 +445,20 @@ class OfflineDownloadCoordinator {
     _pausedForOffline = false;
     _permissionHeld = false;
     try {
-      while (true) {
-        if (isPaused || _pausedForOffline || _permissionHeld) break;
-        final next = await _nextChapter();
-        if (next == null) break;
-        await enqueueChapter(next);
+      // Server-to-device pulls are not source-restricted: run a few chapters
+      // concurrently so archived/server chapters transfer at LAN speed.
+      Future<void> worker() async {
+        while (true) {
+          if (isPaused || _pausedForOffline || _permissionHeld) break;
+          final next = await _nextChapter();
+          if (next == null) break;
+          await enqueueChapter(next);
+        }
       }
+
+      await Future.wait([
+        for (var i = 0; i < kServerDeviceChapterConcurrency; i++) worker(),
+      ]);
     } finally {
       _pumping = false;
     }
@@ -446,6 +483,10 @@ class OfflineDownloadCoordinator {
     );
     if (firstStranded != null) return firstStranded;
     final queued = await db.chaptersInState(OfflineDeviceState.queued);
-    return queued.where((c) => !_deleting.containsKey(c.id)).firstOrNull;
+    return queued
+        .where(
+          (c) => !_deleting.containsKey(c.id) && !_active.contains(c.id),
+        )
+        .firstOrNull;
   }
 }

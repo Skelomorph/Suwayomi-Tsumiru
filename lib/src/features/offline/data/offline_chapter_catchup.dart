@@ -25,6 +25,7 @@ import 'background/catchup_spec_writer.dart';
 import 'background/catchup_work_spec.dart';
 import 'offline_awaiting_server_downloads.dart';
 import 'offline_background_downloads.dart';
+import 'offline_archive_chapters.dart';
 import 'offline_database.dart';
 import 'offline_download_permission.dart';
 import 'offline_download_providers.dart';
@@ -521,6 +522,9 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
     }
     if (!current()) return;
     await writeCatchupWorkSpec(container.read);
+    unawaited(
+      flushArchiveDownloadConfirmations(container.read, isCurrent: current),
+    );
   } catch (e) {
     logger.w('Offline: chapter catch-up pass failed: $e');
   } finally {
@@ -669,6 +673,7 @@ Future<bool> _syncAndReconcile(
   bool allowOverBudget = false,
 }) async {
   var allSynced = true;
+  final archivedIds = await loadArchivedChapterIds(container.read);
   for (final mangaId in mangaIds) {
     if (!current()) return false;
     try {
@@ -690,6 +695,7 @@ Future<bool> _syncAndReconcile(
         newlyReadChapterIds: newlyRead,
         userInitiated: userInitiated,
         allowOverBudget: allowOverBudget,
+        archivedChapterIds: archivedIds,
       )) {
         allSynced = false;
       }
@@ -710,6 +716,7 @@ Future<bool> _reconcileTracked(
   Set<int> newlyReadChapterIds = const {},
   bool userInitiated = false,
   bool allowOverBudget = false,
+  Set<int> archivedChapterIds = const {},
 }) async {
   if (!current() || !downloadPermissionAllowed(container.read)) return false;
   final manager = container.read(offlineDownloadManagerProvider);
@@ -733,6 +740,7 @@ Future<bool> _reconcileTracked(
       newlyReadChapterIds: newlyReadChapterIds,
       downloadProtectionWindow:
           container.read(localDownloadProtectionWindowProvider) ?? false,
+      archivedChapterIds: archivedChapterIds,
     );
     if (!preview.effective) {
       logReconcileTiming(
@@ -768,6 +776,7 @@ Future<bool> _reconcileTracked(
           newlyReadChapterIds: newlyReadChapterIds,
           downloadProtectionWindow:
               container.read(localDownloadProtectionWindowProvider) ?? false,
+          archivedChapterIds: archivedChapterIds,
           enqueueServerDownload: (ids) async {
             if (!current()) throw StateError('Authentication session changed');
             try {

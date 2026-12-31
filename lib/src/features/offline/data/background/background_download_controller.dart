@@ -35,6 +35,7 @@ import '../../../settings/presentation/server/widget/credential_popup/credential
 import '../account_storage_paths.dart';
 import '../chapter_commit.dart';
 import '../mod_download_power.dart';
+import '../offline_archive_chapters.dart';
 import '../offline_database.dart';
 import '../offline_download_progress.dart';
 import '../offline_download_stall.dart';
@@ -1709,6 +1710,13 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           recordDiagnostic(
             '[${_now().toIso8601String()}] offline-fgs: downloaded-chapter '
             'mangaId=${ch.mangaId} chapterId=$chapterId\n',
+          );
+          unawaited(
+            queueArchiveDownloadConfirmation(
+              _ref.read,
+              chapterId,
+              isCurrent: current,
+            ),
           );
           // Do not clear a park raised by a later chapter while this commit was running.
           if (_parkEpoch == epoch) _clearPark();

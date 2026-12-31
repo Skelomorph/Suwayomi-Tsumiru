@@ -208,12 +208,12 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
           child: SettingsPropTile(
             title: context.l10n.offlineConcurrencyLabel,
             subtitle: context.l10n.offlineConcurrencyValue(
-              ref.watch(offlineDownloadConcurrencyProvider) ?? 2,
+              ref.watch(offlineDownloadConcurrencyProvider) ?? 4,
             ),
             type: SettingsPropType.numberSlider(
               min: 1,
               max: 8,
-              value: ref.watch(offlineDownloadConcurrencyProvider) ?? 2,
+              value: ref.watch(offlineDownloadConcurrencyProvider) ?? 4,
               onChanged: (v) async {
                 ref.read(offlineDownloadConcurrencyProvider.notifier).update(v);
                 return null;

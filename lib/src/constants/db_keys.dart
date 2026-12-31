@@ -134,7 +134,7 @@ enum DBKeys {
   offlineStorageCapEnabled(false),
   offlineStorageCapMb(2000),
   // Low concurrency avoids saturating self-hosted servers.
-  offlineDownloadConcurrency(1),
+  offlineDownloadConcurrency(4),
   downloadOnlyOverWifi(true),
   onlyMyDownloads(true),
   // Persist explicit device-download pauses across restarts.

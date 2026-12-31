@@ -31,6 +31,7 @@ class OfflineReconciler {
     this.deleteWhileReadingSlots = 0,
     this.newlyReadChapterIds = const {},
     this.downloadProtectionWindow = false,
+    this.archivedChapterIds = const {},
   });
 
   final OfflineDatabase db;
@@ -49,6 +50,11 @@ class OfflineReconciler {
 
   /// Downloads the slots − 1 read-chapter window when enabled and slots >= 2.
   final bool downloadProtectionWindow;
+
+  /// Chapters already present in the server's local archive. They can be
+  /// pulled straight to the device (server lazy-restores on page request)
+  /// without occupying the source download queue budget.
+  final Set<int> archivedChapterIds;
 
   /// Queues missing server copies and returns the ids actually enqueued;
   /// null skips them until the server downloads them independently.
@@ -282,7 +288,10 @@ class OfflineReconciler {
     for (final id in {...desired, ...protectionWindowIds}) {
       final c = byId[id];
       if (c == null || c.deviceState == OfflineDeviceState.error) continue;
-      if (!c.serverIsDownloaded) {
+      // Archived chapters are available from the server archive (lazy-restored on
+      // page request), so they bypass the source download queue entirely.
+      final archivedOnServer = archivedChapterIds.contains(id);
+      if (!c.serverIsDownloaded && !archivedOnServer) {
         if (onServerDownload != null &&
             c.deviceState != OfflineDeviceState.downloaded) {
           // LOCAL MOD: waiting on the server must never become a terminal chapter error.
@@ -291,7 +300,9 @@ class OfflineReconciler {
         }
         continue;
       }
-      if (c.serverFetchAttempts > 0) resetAttempts.add(id);
+      if (c.serverIsDownloaded && c.serverFetchAttempts > 0) {
+        resetAttempts.add(id);
+      }
       if (c.deviceState == OfflineDeviceState.downloaded) continue;
 
       if (nets.storageCapEnabled) {

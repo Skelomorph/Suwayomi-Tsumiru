@@ -23,6 +23,7 @@ import '../../settings/presentation/server/widget/client/server_port_tile/server
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import 'chapter_commit.dart';
 import 'chapter_download_engine.dart';
+import 'offline_archive_chapters.dart';
 import 'offline_download_coordinator.dart';
 import 'offline_download_permission.dart';
 import 'offline_download_progress.dart';
@@ -126,6 +127,11 @@ OfflineDownloadCoordinator? offlineDownloadCoordinator(Ref ref) {
       if (!isCurrentSession()) return;
       ref.read(offlineDownloadProgressProvider.notifier).clear(chapterId);
     },
+    onChapterDownloaded: (chapterId) => queueArchiveDownloadConfirmation(
+      read,
+      chapterId,
+      isCurrent: isCurrentSession,
+    ),
     persistedPaused: () =>
         !isCurrentSession() ||
         !downloadPermissionAllowed(read) ||

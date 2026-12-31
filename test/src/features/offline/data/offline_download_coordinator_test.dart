@@ -118,8 +118,12 @@ void main() {
       await coordinator.queueChapter(2);
       await coordinator.pumpDownloads();
       expect(denied, 1);
-      expect((await db.chapterById(1))!.deviceState, OfflineDeviceState.error);
-      expect((await db.chapterById(2))!.deviceState, OfflineDeviceState.queued);
+      final states = [
+        (await db.chapterById(1))!.deviceState,
+        (await db.chapterById(2))!.deviceState,
+      ];
+      expect(states.where((s) => s == OfflineDeviceState.error).length, 1);
+      expect(states.where((s) => s == OfflineDeviceState.queued).length, 1);
       expect(
         (await db.chapterById(3))!.deviceState,
         OfflineDeviceState.downloaded,
