@@ -113,12 +113,22 @@ bool get catchUpNeedsSocket =>
 void _changed() => offlineCatchUpActivity.changed();
 
 final _subscriptions = <ProviderSubscription<Object?>>[];
+final _deviceSubscriptions = <StreamSubscription<Object?>>[];
+Timer? _deviceDrainTimer;
+bool _deviceRefillPending = false;
 
 void detachChapterCatchUp() {
   for (final subscription in _subscriptions) {
     subscription.close();
   }
   _subscriptions.clear();
+  for (final subscription in _deviceSubscriptions) {
+    unawaited(subscription.cancel());
+  }
+  _deviceSubscriptions.clear();
+  _deviceDrainTimer?.cancel();
+  _deviceDrainTimer = null;
+  _deviceRefillPending = false;
 }
 
 void resetChapterCatchUp() {
@@ -126,6 +136,21 @@ void resetChapterCatchUp() {
   _drainMissedDuringPass = false;
   awaitingServerDownloads.clear();
   _changed();
+}
+
+// The device queue cap (default 50) drains quickly on server-to-device pulls;
+// refill keep-rule work when the pending set empties instead of waiting for
+// an app resume or keep-rule change.
+void _scheduleDeviceDrainRefill(ProviderContainer container) {
+  _deviceDrainTimer?.cancel();
+  _deviceDrainTimer = Timer(const Duration(milliseconds: 400), () {
+    _deviceDrainTimer = null;
+    if (_passWaiting || _running) {
+      _deviceRefillPending = true;
+      return;
+    }
+    unawaited(runKeepRuleCatchUp(container));
+  });
 }
 
 // Replay drains received mid-pass so newly server-downloaded chapters are pulled promptly.
@@ -138,6 +163,9 @@ void resetChapterCatchUpStateForTest() {
   _pullWaiting = false;
   _drainMissedDuringPass = false;
   awaitingServerDownloads.clear();
+  _deviceDrainTimer?.cancel();
+  _deviceDrainTimer = null;
+  _deviceRefillPending = false;
   _changed();
 }
 
@@ -201,6 +229,21 @@ void initChapterCatchUp(ProviderContainer container) {
     }
   });
   _subscriptions.add(downloadSubscription);
+  try {
+    var hadPending = false;
+    final pendingSubscription = container
+        .read(offlineDatabaseProvider)
+        .watchPendingSignature()
+        .listen((signature) {
+          final hasPending = signature.isNotEmpty;
+          final drained = hadPending && !hasPending;
+          hadPending = hasPending;
+          if (drained) _scheduleDeviceDrainRefill(container);
+        });
+    _deviceSubscriptions.add(pendingSubscription);
+  } catch (_) {
+    // Offline storage may be disabled; keep the existing catch-up triggers.
+  }
   unawaited(runKeepRuleCatchUp(container));
 }
 
@@ -530,6 +573,10 @@ Future<void> _runRunKeepRuleCatchUp(ProviderContainer container) async {
   } finally {
     _running = false;
     _changed();
+    if (_deviceRefillPending) {
+      _deviceRefillPending = false;
+      Timer.run(() => unawaited(runKeepRuleCatchUp(container)));
+    }
   }
 }
 
