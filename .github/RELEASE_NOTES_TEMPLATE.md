@@ -1,9 +1,11 @@
 A manga and webtoon reader for your [Suwayomi](https://suwayomi.org/) server.
 
-<!-- Verb-led single-line bullets with no trailing period, each ending with the
-     author's (@handle). Use only the sections that have content. "Fixed X"
-     beats explaining what broke; root-cause detail belongs in the PR, not
-     here. Setting and button names bold and exactly as the app shows them. -->
+<!-- Tagged single-line bullets with no trailing period, each ending with the
+     author's (@handle). Start every bullet with a tag such as [Feature],
+     [Improvement], [Bug], [Change], [Security], or [Note]. "Fixed X" beats
+     explaining what broke; root-cause detail and internal names belong in
+     the PR/HomeLab changelog, not release notes. Setting and button names bold
+     and exactly as the app shows them. -->
 
 ### ✨ New Features
 

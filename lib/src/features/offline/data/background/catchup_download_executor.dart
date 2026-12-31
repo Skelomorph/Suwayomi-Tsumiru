@@ -507,6 +507,56 @@ Future<bool> runCatchupDownloads({
         pending[chapterId] = mangaId;
         generations[chapterId] = mangaSpec.generationOf(chapterId);
       }
+      // Batch all server-fetch requests for this manga in one GraphQL call
+      // (chunked only for request size), rather than one call per chapter.
+      final missingServerIds = <int>[];
+      for (final chapterId in toDownload) {
+        final row = chapters.byId[chapterId];
+        if (row == null || row.serverIsDownloaded) continue;
+        final spent = retries[chapterId] ?? 0;
+        if (spent >= catchupMaxChapterAttempts) {
+          recordDiagnostic(
+            '[${DateTime.now().toIso8601String()}] offline-catchup: '
+            'skip-chapter mangaId=$mangaId chapterId=$chapterId '
+            'reason=server-fetch-budget-exhausted '
+            'attempts=$spent/$catchupMaxChapterAttempts\n',
+          );
+          serverFetch.remove(chapterId);
+          continue;
+        }
+        missingServerIds.add(chapterId);
+      }
+      if (missingServerIds.isNotEmpty) {
+        await checkControls();
+        if (cancelled) break outer;
+        for (var offset = 0; offset < missingServerIds.length; offset += 500) {
+          final chunk = missingServerIds.sublist(
+            offset,
+            math.min(offset + 500, missingServerIds.length),
+          );
+          final ok = await _enqueueServerDownloads(
+            target,
+            record,
+            broker,
+            chunk,
+          );
+          for (final chapterId in chunk) {
+            final row = chapters.byId[chapterId];
+            final spent = retries[chapterId] ?? 0;
+            recordDiagnostic(
+              '[${DateTime.now().toIso8601String()}] offline-catchup: '
+              'asking-server-to-fetch mangaId=$mangaId chapterId=$chapterId '
+              'name="${row?.name}" index=${row?.chapterIndex} '
+              'enqueueOk=$ok attempt=${spent + 1}/$catchupMaxChapterAttempts\n',
+            );
+            if (ok) {
+              serverFetch[chapterId] = mangaId;
+              retries[chapterId] = spent + 1;
+            }
+          }
+          if (ok && !await persistProgress()) return true;
+        }
+      }
       for (final chapterId in toDownload) {
         if (downloaded >= _maxChaptersPerRun) break;
         if (DateTime.now().isAfter(deadline)) break;
@@ -521,41 +571,10 @@ Future<bool> runCatchupDownloads({
         if (cancelled) break;
         final row = chapters.byId[chapterId];
         if (row == null) continue;
+        if (!row.serverIsDownloaded) continue;
 
         // Keep separate per-hop budgets across runs; only success or leaving the window resets them.
         try {
-          if (!row.serverIsDownloaded) {
-            final spent = retries[chapterId] ?? 0;
-            if (spent >= catchupMaxChapterAttempts) {
-              recordDiagnostic(
-                '[${DateTime.now().toIso8601String()}] offline-catchup: '
-                'skip-chapter mangaId=$mangaId chapterId=$chapterId '
-                'reason=server-fetch-budget-exhausted '
-                'attempts=$spent/$catchupMaxChapterAttempts\n',
-              );
-              serverFetch.remove(chapterId);
-              continue;
-            }
-            final ok = await _enqueueServerDownload(
-              target,
-              record,
-              broker,
-              chapterId,
-            );
-            recordDiagnostic(
-              '[${DateTime.now().toIso8601String()}] offline-catchup: '
-              'asking-server-to-fetch mangaId=$mangaId chapterId=$chapterId '
-              'name="${row.name}" index=${row.chapterIndex} '
-              'enqueueOk=$ok attempt=${spent + 1}/$catchupMaxChapterAttempts\n',
-            );
-            if (ok) {
-              serverFetch[chapterId] = mangaId;
-              retries[chapterId] = spent + 1;
-              if (!await persistProgress()) return true;
-            }
-            continue;
-          }
-
           serverFetch.remove(chapterId);
           final dlSpent = dlRetries[chapterId] ?? 0;
           if (dlSpent >= catchupMaxChapterAttempts) {
@@ -837,7 +856,15 @@ Future<bool> _enqueueServerDownload(
   BackgroundTokenRecord Function() record,
   TokenBroker broker,
   int chapterId,
+) => _enqueueServerDownloads(target, record, broker, [chapterId]);
+
+Future<bool> _enqueueServerDownloads(
+  BackgroundServerTarget target,
+  BackgroundTokenRecord Function() record,
+  TokenBroker broker,
+  List<int> chapterIds,
 ) async {
+  if (chapterIds.isEmpty) return true;
   if (!await verifyBackgroundDownloadAccess(
     target: target,
     record: record,
@@ -853,7 +880,7 @@ Future<bool> _enqueueServerDownload(
     query: query,
     variables: {
       'input': {
-        'ids': [chapterId],
+        'ids': chapterIds,
       },
     },
     accessToken: accessToken,

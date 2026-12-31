@@ -68,6 +68,13 @@ class OfflineReconciler {
     return ReconcilePreview(effective: plan.effective, pending: plan.pending);
   }
 
+  /// Every chapter the current keep rule wants that the server still has to
+  /// fetch (without mutating state or taking the device-download lock).
+  Future<Set<int>> serverFetchCandidates(int mangaId) async {
+    final plan = await _plan(mangaId);
+    return plan?.toServerDownload ?? const <int>{};
+  }
+
   Future<ReconcilePlan> reconcileManga(int mangaId) async {
     final plan = await _plan(mangaId);
     if (plan == null) return ReconcilePlan.empty;

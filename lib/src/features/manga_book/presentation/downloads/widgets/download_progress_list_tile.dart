@@ -80,15 +80,14 @@ class DownloadProgressListTile extends HookConsumerWidget {
     double progress,
   ) {
     final total = downloadUpdate.chapter.pageCount;
+    final clamped = progress.clamp(0.0, 1.0);
+    final percent = (clamped * 100).round();
     if (total > 0) {
-      final done = (progress * total).round();
-      return '${context.l10n.downloading} · '
-          '${context.l10n.downloadPagesProgress(done, total)}';
+      final done = (clamped * total).round().clamp(0, total);
+      return '${context.l10n.downloading}\nPage $done/$total\n$percent%';
     }
-    return '${context.l10n.downloading} · '
-        '${(progress * 100).toInt()}%';
+    return '${context.l10n.downloading}\nPage ?/?\n$percent%';
   }
-
   Future<void> confirmCancelSeries(
     BuildContext context,
     WidgetRef ref,
@@ -168,7 +167,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
       ),
     );
     final colorScheme = context.theme.colorScheme;
-    final sourceName = downloadUpdate.manga.source?.name?.trim();
+    final sourceName = downloadUpdate.manga.source?.name.trim();
     final totalChapters = chapterTotal;
     final downloadedChapters = downloadUpdate.manga.user.downloadCount;
     final chapterProgress = totalChapters != null && totalChapters > 0
@@ -385,7 +384,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                       child: Text(
                         _stateText(context, downloadUpdate, liveProgress),
                         textAlign: TextAlign.right,
-                        maxLines: 2,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: context.textTheme.bodySmall?.copyWith(
                           color: showErrorColor
@@ -469,7 +468,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
                 ),
               Text(
                 _stateText(context, downloadUpdate, liveProgress),
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: showErrorColor

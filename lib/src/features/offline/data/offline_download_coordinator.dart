@@ -488,13 +488,16 @@ class OfflineDownloadCoordinator {
     _pausedForOffline = false;
     _permissionHeld = false;
     try {
-      // Server-to-device pulls are not source-restricted: 4 series at a time,
-      // up to 2 chapters per series (8 concurrent chapters).
+      final limits = readClientDownloadLimits(
+        await SharedPreferences.getInstance(),
+      );
+      // Server-provided defaults govern server -> device pulls; missing/zero
+      // limits mean unlimited on the client.
       final tasks = <Future<void>>{};
       while (true) {
         if (isPaused || _pausedForOffline || _permissionHeld) break;
-        while (tasks.length < kDeviceMaxActiveChapters) {
-          final next = await _nextChapter();
+        while (tasks.length < limits.effectiveMaxActiveChapters) {
+          final next = await _nextChapter(limits);
           if (next == null) break;
           late final Future<void> task;
           task = enqueueChapter(next).whenComplete(() => tasks.remove(task));
@@ -509,7 +512,7 @@ class OfflineDownloadCoordinator {
     }
   }
 
-  Future<OfflineChapter?> _nextChapter() async {
+  Future<OfflineChapter?> _nextChapter(ClientDownloadLimits limits) async {
     final downloading = await db.chaptersInState(
       OfflineDeviceState.downloading,
     );
@@ -534,6 +537,8 @@ class OfflineDownloadCoordinator {
       activeIds: _active,
       deletingIds: _deleting.keys.toSet(),
       activeMangaOf: _activeManga,
+      maxActiveSeries: limits.effectiveMaxActiveSeries,
+      maxChaptersPerSeries: limits.effectiveChaptersPerSeries,
     );
     if (nextId == null) return null;
     return queued.firstWhere((c) => c.id == nextId);

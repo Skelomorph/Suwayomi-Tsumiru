@@ -80,6 +80,8 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final selection = useState<Set<int>>({});
     final foreignExpanded = useState(false);
     final queuedExpanded = useState(false);
+    final failedExpanded = useState(false);
+    final parkedExpanded = useState(false);
     final expandedSources = useState<Set<String?>>({});
     final anchor = useRef<int?>(null);
     final retrying = useState(false);
@@ -226,6 +228,35 @@ class ServerDownloadsBody extends HookConsumerWidget {
         ),
       );
     }
+
+    Widget blockedSourcesSection() => parkedSources.isEmpty
+        ? const SizedBox.shrink()
+        : FluentExpansionTile(
+            initiallyExpanded: parkedExpanded.value,
+            onExpansionChanged: (expanded) =>
+                parkedExpanded.value = expanded,
+            dense: true,
+            title: Row(
+              children: [
+                Icon(
+                  FluentIcons.warning_24_regular,
+                  color: context.theme.colorScheme.error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${context.l10n.downloadsBlockedSources} '
+                    '(${parkedSources.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            children: [
+              for (final source in parkedSources) parkedSourceTile(source),
+            ],
+          );
     final selectableIds = grouped && !foreignExpanded.value
         ? mineIds
         : visibleIds;
@@ -302,21 +333,44 @@ class ServerDownloadsBody extends HookConsumerWidget {
       for (final id in primaryIds)
         if (_isFailedOrStuckDownload(map[id])) id,
     ];
+    final failedSet = failedIds.toSet();
     Widget failedRow() => failedIds.isEmpty
         ? const SizedBox.shrink()
-        : ListTile(
+        : FluentExpansionTile(
+            initiallyExpanded: failedExpanded.value,
+            onExpansionChanged: (expanded) =>
+                failedExpanded.value = expanded,
             dense: true,
-            leading: Icon(
-              FluentIcons.error_circle_24_regular,
-              color: context.theme.colorScheme.error,
+            title: Row(
+              children: [
+                Icon(
+                  FluentIcons.error_circle_24_regular,
+                  color: context.theme.colorScheme.error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.l10n.downloadsFailedOrStuck(failedIds.length),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton(
+                  onPressed: canDownload && !retrying.value
+                      ? () => retryAllFailed(failedIds)
+                      : null,
+                  child: Text(context.l10n.retryAll),
+                ),
+              ],
             ),
-            title: Text(context.l10n.downloadsFailedOrStuck(failedIds.length)),
-            trailing: TextButton(
-              onPressed: canDownload && !retrying.value
-                  ? () => retryAllFailed(failedIds)
-                  : null,
-              child: Text(context.l10n.retryAll),
-            ),
+            children: [
+              for (final id in failedIds)
+                queueTile(
+                  id,
+                  downloadsChapterIds.indexOf(id),
+                  reorderable: false,
+                ),
+            ],
           );
     final activeIds = [
       for (final id in primaryIds)
@@ -324,7 +378,9 @@ class ServerDownloadsBody extends HookConsumerWidget {
     ];
     final queuedIds = [
       for (final id in primaryIds)
-        if (map[id]?.state != DownloadState.DOWNLOADING) id,
+        if (map[id]?.state != DownloadState.DOWNLOADING &&
+            !failedSet.contains(id))
+          id,
     ];
     Widget desktopGroupList(List<int> ids) => ReorderableListView.builder(
       buildDefaultDragHandles: false,
@@ -554,13 +610,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                         ),
                         for (final source in pausedSources) pausedSourceTile(source),
                       ],
-                      if (parkedSources.isNotEmpty) ...[
-                        _QueueSectionLabel(
-                          title: context.l10n.downloadsBlockedSources,
-                          count: parkedSources.length,
-                        ),
-                        for (final source in parkedSources) parkedSourceTile(source),
-                      ],
+                      if (parkedSources.isNotEmpty) blockedSourcesSection(),
                       if (activeIds.isNotEmpty) ...[
                         _QueueSectionLabel(
                           title: context.l10n.downloading,
@@ -662,19 +712,8 @@ class ServerDownloadsBody extends HookConsumerWidget {
                     pausedSourceTile(pausedSources[index]),
               ),
             ],
-            if (parkedSources.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: _QueueSectionLabel(
-                  title: context.l10n.downloadsBlockedSources,
-                  count: parkedSources.length,
-                ),
-              ),
-              SliverList.builder(
-                itemCount: parkedSources.length,
-                itemBuilder: (context, index) =>
-                    parkedSourceTile(parkedSources[index]),
-              ),
-            ],
+            if (parkedSources.isNotEmpty)
+              SliverToBoxAdapter(child: blockedSourcesSection()),
             if (activeIds.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: _QueueSectionLabel(

@@ -19,9 +19,11 @@ import '../../auth/data/custom_headers_store.dart';
 import '../../offline/data/keep_rule_sync.dart';
 import '../../offline/data/offline_database.dart';
 import '../../offline/data/offline_download_progress.dart';
+import '../../offline/data/offline_queue_limits.dart';
 import '../../offline/data/offline_runtime_storage.dart';
 import '../../offline/data/offline_storage_location.dart';
 import '../../offline/data/offline_types.dart';
+import '../../offline/data/server_download_budget.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
 import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
@@ -36,6 +38,8 @@ const kModServerCapabilitiesKey = 'mod_server_capabilities';
 const kModServerCapsBaseKey = 'mod_server_caps_base';
 const kModStateHashKeyPrefix = 'mod_state_hash_';
 const kModRetryAfterAtMsKey = 'mod_sync_retry_after_at_ms';
+const kModResyncBaseKey = 'mod_resync_base';
+const kModResyncGenerationKey = 'mod_resync_generation';
 
 const int kModSyncOff = -1;
 const int kModSyncManual = 0;
@@ -200,6 +204,13 @@ Future<void> _rememberServerResponse(
     await prefs.remove(kModServerCapsBaseKey);
     await prefs.remove(kModServerCapabilitiesKey);
   }
+  final rawLimits = response['clientLimits'];
+  await saveClientDownloadLimits(
+    prefs,
+    rawLimits is Map
+        ? {for (final e in rawLimits.entries) '${e.key}': e.value}
+        : null,
+  );
   if (sentStateHash != null) {
     final devices = response['devices'];
     String? serverHash;
@@ -237,6 +248,7 @@ Future<Map<String, Object?>?> _pushDeviceState({
   Map<int, ChapterDownloadProgress>? progress,
   int? storageTotalBytes,
   int? storageFreeBytes,
+  bool forceFull = false,
 }) async {
   if (runtime == null) return null;
   try {
@@ -283,7 +295,9 @@ Future<Map<String, Object?>?> _pushDeviceState({
     );
     final lastHash = prefs.getString('$kModStateHashKeyPrefix$deviceId');
     final canHeartbeat =
-        _serverHasDeltaSync(prefs, base) && lastHash == stateHash;
+        !forceFull &&
+        _serverHasDeltaSync(prefs, base) &&
+        lastHash == stateHash;
     final active = downloadingRows.isNotEmpty
         ? downloadingRows.first
         : (queuedRows.isNotEmpty ? queuedRows.first : null);
@@ -374,6 +388,43 @@ Future<bool> _reportFailure({
 
 // ---- ProviderContainer entry points (app startup / periodic sync) ----
 
+/// Server admin forced-resync: when the server's generation is newer than the
+/// last one seen for this server base, clear the client enqueue dedupe cache
+/// and run a full keep-rule/queue reconcile. Returns true when handled.
+Future<bool> _handleForceResync({
+  required ProviderContainer container,
+  required SharedPreferences prefs,
+  required String base,
+  required Map<String, Object?> response,
+}) async {
+  final raw = response['resyncGeneration'];
+  final generation = raw is num
+      ? raw.toInt()
+      : int.tryParse('${raw ?? ''}') ?? 0;
+  final previousBase = prefs.getString(kModResyncBaseKey);
+  final previousGeneration = prefs.getInt(kModResyncGenerationKey) ?? 0;
+  if (previousBase != base) {
+    await prefs.setString(kModResyncBaseKey, base);
+    await prefs.setInt(kModResyncGenerationKey, generation);
+    return false;
+  }
+  if (generation <= previousGeneration) {
+    if (generation != previousGeneration) {
+      await prefs.setInt(kModResyncGenerationKey, generation);
+    }
+    return false;
+  }
+  await prefs.remove(kServerEnqueuePendingKey);
+  try {
+    await applyMergedKeepRules(container, response, force: true);
+  } catch (_) {
+    // Keep the generation update in finally so one bad pass does not loop.
+  } finally {
+    await prefs.setInt(kModResyncGenerationKey, generation);
+  }
+  return true;
+}
+
 Future<Map<String, Object?>?> syncModDeviceForContainer(
   ProviderContainer container, {
   bool allowWhenOff = false,
@@ -392,23 +443,46 @@ Future<Map<String, Object?>?> syncModDeviceForContainer(
     port: container.read(serverPortProvider),
     addPort: container.read(serverPortToggleProvider) ?? false,
   );
+  final headers = _buildHeaders(
+    container.read(authCredentialsStoreProvider).value,
+    container.read(customHttpHeadersProvider).value,
+    basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
+    basicToken: container.read(credentialsProvider).value,
+  );
+  final runtime = container.read(offlineRuntimeStorageProvider);
+  final clientVersion = container.read(packageInfoProvider).version;
   final response = await _pushDeviceState(
     base: base,
-    headers: _buildHeaders(
-      container.read(authCredentialsStoreProvider).value,
-      container.read(customHttpHeadersProvider).value,
-      basicAuth: container.read(authTypeKeyProvider) == AuthType.basic,
-      basicToken: container.read(credentialsProvider).value,
-    ),
+    headers: headers,
     prefs: prefs,
-    runtime: container.read(offlineRuntimeStorageProvider),
-    clientVersion: container.read(packageInfoProvider).version,
+    runtime: runtime,
+    clientVersion: clientVersion,
     progress: progress,
     storageTotalBytes: storage.total,
     storageFreeBytes: storage.free,
   );
   if (response != null) {
-    await applyMergedKeepRules(container, response);
+    final forced = await _handleForceResync(
+      container: container,
+      prefs: prefs,
+      base: base,
+      response: response,
+    );
+    if (forced) {
+      await _pushDeviceState(
+        base: base,
+        headers: headers,
+        prefs: prefs,
+        runtime: runtime,
+        clientVersion: clientVersion,
+        progress: progress,
+        storageTotalBytes: storage.total,
+        storageFreeBytes: storage.free,
+        forceFull: true,
+      );
+    } else {
+      await applyMergedKeepRules(container, response);
+    }
   }
   return response;
 }
@@ -477,6 +551,7 @@ Future<bool> reportModFailureFromRef(
 
 /// User-triggered sync from the Devices & sync screen; returns null if unavailable.
 Future<Map<String, Object?>?> syncModDeviceNow(WidgetRef ref) async {
+  final container = ProviderScope.containerOf(ref.context, listen: false);
   final prefs = ref.read(sharedPreferencesProvider);
   Map<int, ChapterDownloadProgress>? progress;
   try {
@@ -488,21 +563,45 @@ Future<Map<String, Object?>?> syncModDeviceNow(WidgetRef ref) async {
     port: ref.read(serverPortProvider),
     addPort: ref.read(serverPortToggleProvider) ?? false,
   );
+  final headers = _buildHeaders(
+    ref.read(authCredentialsStoreProvider).value,
+    ref.read(customHttpHeadersProvider).value,
+    basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
+    basicToken: ref.read(credentialsProvider).value,
+  );
+  final runtime = ref.read(offlineRuntimeStorageProvider);
+  final clientVersion = ref.read(packageInfoProvider).version;
   final response = await _pushDeviceState(
     base: base,
-    headers: _buildHeaders(
-      ref.read(authCredentialsStoreProvider).value,
-      ref.read(customHttpHeadersProvider).value,
-      basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
-      basicToken: ref.read(credentialsProvider).value,
-    ),
+    headers: headers,
     prefs: prefs,
-    runtime: ref.read(offlineRuntimeStorageProvider),
-    clientVersion: ref.read(packageInfoProvider).version,
+    runtime: runtime,
+    clientVersion: clientVersion,
     progress: progress,
     storageTotalBytes: storage.total,
     storageFreeBytes: storage.free,
   );
+  if (response != null) {
+    final forced = await _handleForceResync(
+      container: container,
+      prefs: prefs,
+      base: base,
+      response: response,
+    );
+    if (forced) {
+      await _pushDeviceState(
+        base: base,
+        headers: headers,
+        prefs: prefs,
+        runtime: runtime,
+        clientVersion: clientVersion,
+        progress: progress,
+        storageTotalBytes: storage.total,
+        storageFreeBytes: storage.free,
+        forceFull: true,
+      );
+    }
+  }
   return response;
 }
 

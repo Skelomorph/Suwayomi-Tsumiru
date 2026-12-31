@@ -29,6 +29,7 @@ import 'offline_background_downloads.dart';
 import 'offline_database.dart';
 import 'offline_download_permission.dart';
 import 'offline_download_providers.dart';
+import 'offline_queue_limits.dart';
 import 'offline_repository.dart';
 import 'offline_runtime_storage.dart';
 import 'offline_storage_identity.dart';
@@ -740,13 +741,43 @@ Future<void> syncAndReconcileMangaSet(
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
   if (!current() || !downloadPermissionAllowed(container.read)) return;
-  await _syncAndReconcile(
-    container,
-    mangaIds,
-    current,
-    userInitiated: userInitiated,
-    allowOverBudget: allowOverBudget,
-  );
+  if (userInitiated || allowOverBudget) {
+    // Submit every missing server chapter for the whole selection first. This
+    // must not wait for the device download lock; the server owns all limits.
+    try {
+      await _preEnqueueServerFetchForSet(container, mangaIds, current);
+    } catch (e) {
+      logger.w('Offline: bulk server pre-enqueue failed: $e');
+    }
+    if (!current()) return;
+  }
+  if (userInitiated || allowOverBudget) {
+    // One lock acquisition for the whole batch; inner reconciles re-enter it.
+    try {
+      await container
+          .read(backgroundDownloadControllerProvider)
+          .withOwnership(() async {
+            await _syncAndReconcile(
+              container,
+              mangaIds,
+              current,
+              userInitiated: userInitiated,
+              allowOverBudget: allowOverBudget,
+            );
+            return true;
+          });
+    } catch (e) {
+      logger.w('Offline: bulk reconcile deferred (download lock busy): $e');
+    }
+  } else {
+    await _syncAndReconcile(
+      container,
+      mangaIds,
+      current,
+      userInitiated: userInitiated,
+      allowOverBudget: allowOverBudget,
+    );
+  }
   if (!current()) return;
   try {
     await writeCatchupWorkSpec(container.read);
@@ -755,6 +786,103 @@ Future<void> syncAndReconcileMangaSet(
   }
   if (!current()) return;
   await container.read(downloadStarterProvider)(userInitiated: userInitiated);
+}
+
+/// Sends every missing server chapter for one series without taking the device
+/// download lock. The server's source limits govern actual fetching.
+Future<Set<int>> _preEnqueueServerFetchForManga(
+  ProviderContainer container,
+  int mangaId,
+  bool Function() current, {
+  Set<int> archivedChapterIds = const {},
+  Set<int> newlyReadChapterIds = const {},
+}) async {
+  if (!current() || !downloadPermissionAllowed(container.read)) {
+    return const {};
+  }
+  final read = container.read;
+  final candidates = await planMangaServerFetch(
+    db: read(offlineDatabaseProvider),
+    nets: read(safetyNetConfigProvider),
+    mangaId: mangaId,
+    sessionProtected: read(sessionReadChaptersProvider),
+    deleteWhileReadingSlots: read(
+      localDeleteSettingsProvider,
+    ).deleteWhileReading,
+    newlyReadChapterIds: newlyReadChapterIds,
+    downloadProtectionWindow:
+        read(localDownloadProtectionWindowProvider) ?? false,
+    archivedChapterIds: archivedChapterIds,
+  );
+  if (candidates.isEmpty || !current()) return const {};
+  final selected = await enqueueServerDownloadBatch(read, candidates);
+  if (!current()) throw StateError('Authentication session changed');
+  if (selected.isNotEmpty) {
+    awaitingServerDownloads.add(mangaId);
+    await persistAwaitingServerDownloads(read);
+    _changed();
+  }
+  return selected;
+}
+
+/// Bulk keep-rule path: computes server-fetch candidates for every selected
+/// series, then sends them all in one server queue request. The local device
+/// reconcile runs afterwards under one ownership lock.
+Future<void> _preEnqueueServerFetchForSet(
+  ProviderContainer container,
+  Set<int> mangaIds,
+  bool Function() current,
+) async {
+  if (!current() || !downloadPermissionAllowed(container.read)) return;
+  final read = container.read;
+  final archivedIds = await loadArchivedChapterIds(read);
+  if (!current()) return;
+  final candidatesByManga = <int, Set<int>>{};
+  final allCandidates = <int>{};
+  for (final mangaId in mangaIds) {
+    if (!current()) return;
+    try {
+      final chapters = await read(
+        mangaBookRepositoryProvider,
+      ).getStoredChapterList(mangaId);
+      if (chapters == null) continue;
+      final sync = read(offlineSyncProvider);
+      final newlyRead = sync == null
+          ? const <int>{}
+          : await sync.syncChapters(chapters);
+      if (!current()) return;
+      final candidates = await planMangaServerFetch(
+        db: read(offlineDatabaseProvider),
+        nets: read(safetyNetConfigProvider),
+        mangaId: mangaId,
+        sessionProtected: read(sessionReadChaptersProvider),
+        deleteWhileReadingSlots: read(
+          localDeleteSettingsProvider,
+        ).deleteWhileReading,
+        newlyReadChapterIds: newlyRead,
+        downloadProtectionWindow:
+            read(localDownloadProtectionWindowProvider) ?? false,
+        archivedChapterIds: archivedIds,
+      );
+      if (candidates.isNotEmpty) {
+        candidatesByManga[mangaId] = candidates;
+        allCandidates.addAll(candidates);
+      }
+    } catch (e) {
+      logger.w('Offline: server pre-enqueue skipped manga $mangaId: $e');
+    }
+  }
+  if (allCandidates.isEmpty || !current()) return;
+  final selected = await enqueueServerDownloadBatch(read, allCandidates);
+  if (!current()) throw StateError('Authentication session changed');
+  if (selected.isEmpty) return;
+  for (final entry in candidatesByManga.entries) {
+    if (entry.value.any(selected.contains)) {
+      awaitingServerDownloads.add(entry.key);
+    }
+  }
+  await persistAwaitingServerDownloads(read);
+  _changed();
 }
 
 // Process manga sequentially to keep a large catch-up behind the UI.
@@ -844,6 +972,20 @@ Future<bool> _reconcileTracked(
     }
   }
   final planMs = watch.elapsedMilliseconds;
+  // Submit server fetch requests before taking the device download lock so a
+  // busy worker cannot delay the client -> server queue.
+  try {
+    await _preEnqueueServerFetchForManga(
+      container,
+      mangaId,
+      current,
+      archivedChapterIds: archivedChapterIds,
+      newlyReadChapterIds: newlyReadChapterIds,
+    );
+  } catch (e) {
+    logger.w('Offline: server pre-enqueue skipped manga $mangaId: $e');
+  }
+  if (!current()) return false;
   final reconciled = await container
       .read(backgroundDownloadControllerProvider)
       .withOwnership(() async {
@@ -870,13 +1012,15 @@ Future<bool> _reconcileTracked(
           downloadProtectionWindow:
               container.read(localDownloadProtectionWindowProvider) ?? false,
           archivedChapterIds: archivedChapterIds,
+          pendingPerSeries: readClientDownloadLimits(
+            container.read(sharedPreferencesProvider),
+          ).effectivePendingPerSeries,
           enqueueServerDownload: (ids) async {
             if (!current()) throw StateError('Authentication session changed');
             try {
               final selected = await enqueueServerDownloadBatch(
                 container.read,
                 ids,
-                allowOverBudget: allowOverBudget,
               );
               // Failed enqueues create no drain edge to retry an obligation.
               if (!current()) {

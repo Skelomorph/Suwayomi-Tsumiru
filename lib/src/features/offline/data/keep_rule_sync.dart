@@ -217,8 +217,9 @@ Future<List<Map<String, Object?>>> collectLocalKeepRulesForSync(
 /// Returns the manga ids whose local keep configuration changed.
 Future<Set<int>> applyMergedKeepRules(
   ProviderContainer container,
-  Map<String, Object?>? response,
-) async {
+  Map<String, Object?>? response, {
+  bool force = false,
+}) async {
   final runtime = container.read(offlineRuntimeStorageProvider);
   final merged = response?['mergedKeepRules'];
   if (runtime == null || merged is! List || merged.isEmpty) return const {};
@@ -263,13 +264,14 @@ Future<Set<int>> applyMergedKeepRules(
       1 << 52,
     );
     final local = entries[mangaId];
-    if (!isNewerServerKeepRule(
-      supportsRevisions: supportsRevisions,
-      serverRevision: serverRevision,
-      serverUpdatedAt: updatedAt,
-      serverRule: rule,
-      local: local,
-    )) {
+    if (!force &&
+        !isNewerServerKeepRule(
+          supportsRevisions: supportsRevisions,
+          serverRevision: serverRevision,
+          serverUpdatedAt: updatedAt,
+          serverRule: rule,
+          local: local,
+        )) {
       continue;
     }
     // Wait for the library mirror before applying; a later sync retries.
@@ -286,13 +288,19 @@ Future<Set<int>> applyMergedKeepRules(
     dirty = true;
     if (manga.keepRule != rule || manga.keepUnreadCount != count) {
       await runtime.db.setKeepRule(mangaId, rule, count);
-      changed.add(mangaId);
+      if (!force) changed.add(mangaId);
     }
+    if (force) changed.add(mangaId);
   }
   if (dirty) await _writeKeepRuleSyncState(prefs, entries);
   if (changed.isNotEmpty) {
     try {
-      await syncAndReconcileMangaSet(container, changed, userInitiated: true);
+      await syncAndReconcileMangaSet(
+        container,
+        changed,
+        userInitiated: true,
+        allowOverBudget: force,
+      );
     } catch (error) {
       recordDiagnostic(
         '[${DateTime.now().toIso8601String()}] keep-rule-sync: '

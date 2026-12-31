@@ -38,28 +38,29 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 
 | Tracking | Value |
 | --- | --- |
-| Fork release | `v1.8.0-mod.4.2` (app version `1.8.0-mod.4.2+6008`) |
+| Fork release | `v1.8.0-mod.4.3` (next batch unreleased) |
 | Upstream baseline | `Suwayomi/Suwayomi-Tsumiru` `main` @ `df7f9ca5` (2026-12-27) |
-| Fork docs updated | 2026-12-29 |
+| Fork docs updated | 2026-12-31 |
 | Changelog | [CHANGELOG-mod.md](CHANGELOG-mod.md) |
 
 ### Features added by this mod
 
-- **Security & privacy** (Settings → Security & privacy): PIN app lock with salted hash in secure storage, biometric unlock, automatic lock on backgrounding, hidden app-switcher/screenshot previews (Android `FLAG_SECURE`, iOS app-switcher blur + privacy cover).
-- **Scheduled device backups** (Settings → Backup): automatic local backups with configurable interval and retention, "Back up now", saved WebDAV settings and optional automatic WebDAV upload; restore is staged and applied on next launch.
-- **Per-series overrides** (library cover menu → Series overrides): mute new-chapter notifications and exclude a series from background catch-up/keep-rule downloads. Reader mode/layout/orientation/tap overrides are available per series in the reader settings menu.
-- **Queue scheduling limits** (Settings → Downloads): max queued chapters and a background download time window (stops active downloads when the window closes and resumes at the next window).
-- **Local files** (Settings → Local files): add and read CBZ/ZIP comics (lazy per-page decompression) and PDF files stored on the device.
-- **Install notes & server-fork link** in About.
-- **Server Mod integration**: launch/manual/periodic device sync (downloaded/failed/queued/downloading chapters, current progress, per-series keep rules, storage usage/free, client version, state-hash delta heartbeat) to the paired Suwayomi Server Mod API, failure reporting with server-side retry, and a Settings → Devices & sync screen showing each device's online/storage/progress state, server compatibility summary, configurable sync frequency (manual/30s/60s/5m), auto-refresh, device removal, and merged cross-device state. Keep rules set on one device propagate to other synced devices and are fetched/reconciled automatically. Optional "Download chapters saved on other devices" queues missing chapters automatically (up to 25 per sync, respecting per-series background-download opt-outs), with a manual button on Devices & sync. Default local transfer queue cap is 50 chapters (configurable).
-- **Queue-friendly retries**: chapters waiting on the server download queue stay queued/resumable instead of becoming Failed; background retry budgets no longer create false terminal errors.
-- **Retry All** buttons on the series page and On Device screens.
-- **Force clear download locks** (Settings → Advanced) without deleting anything.
-- **Local Backup & Restore** with device-named `.tsumiru.zip` files and WebDAV upload.
+- **Security & privacy** (Settings -> Security & privacy): PIN app lock, biometric unlock, automatic lock when leaving the app, and hidden app-switcher/screenshot previews.
+- **Scheduled device backups** (Settings -> Backup): automatic local backups with configurable interval and retention, **Back up now**, and optional WebDAV upload; restore is staged and applied on next launch.
+- **Per-series overrides** (library cover menu -> Series overrides): mute new-chapter notifications and exclude a series from background catch-up/keep-rule downloads.
+- **Queue scheduling** (Settings -> Downloads): maximum queued chapters and a background download time window. Server-provided limits remain authoritative.
+- **Local files** (Settings -> Local files): add and read CBZ/ZIP comics and PDF files from the device.
+- **Server Mod integration**: cross-device device sync (download state, progress, storage, keep rules), failure reporting, server compatibility summary, configurable sync frequency, device management, and optional automatic download of chapters saved on other devices.
+- **Keep-on-Device on the server**: keep-rule selections send all needed chapters to the server in one batch; source pacing and queue limits are controlled by the server, not the client.
+- **Server-controlled device limits**: server settings govern device download concurrency, pending chapters per series, and device queue size; clients cannot override them.
+- **Force resync**: server administrators can ask all devices on an account to reapply keep rules and rebuild their queue on the next sync.
+- **Archive-aware downloads**: archived chapters download directly without waiting in the source queue, restored copies are cleaned up after device confirmation, and archive outages show a clear banner.
+- **Queue-friendly retries**: chapters waiting on the server queue stay queued/resumable, failed on-device chapters retry automatically after six hours, and **Retry all** remains available.
+- **Clearer Server downloads**: active rows show source name, downloaded chapter count, and a three-line status (**Downloading**, **Page X/Y**, **Z%**); **Active Server** and **Active On Device** tabs list current transfers; failed or stuck downloads are in a collapsed dropdown showing the count.
+- **Force clear download locks** (Settings -> Advanced) and **Local Backup & Restore** with WebDAV upload.
 - **Fork update channel**: in-app update checks point to `Skelomorph/Suwayomi-Tsumiru`.
-- **Android build variants**: same package ID (`io.github.aaronbamblett.tsumiru`, labeled **Tsumiru Mod**) or side-by-side (`io.github.aaronbamblett.tsumiru.mod`, labeled **Tsumiru Mod Side**).
-- **iOS build variants**: unsigned IPAs for same bundle ID (`com.suwayomi.tachideskSorayomi`, labeled **Tsumiru Mod**) or side-by-side (`com.suwayomi.tachideskSorayomi.mod`, labeled **Tsumiru Mod Side**).
-
+- **Android build variants**: same package ID (`io.github.aaronbamblett.tsumiru`) or side-by-side package ID (`io.github.aaronbamblett.tsumiru.mod`); both are labeled **Tsumiru Mod**.
+- **iOS build variants**: unsigned IPAs for same bundle ID (`com.suwayomi.tachideskSorayomi`) or side-by-side bundle ID (`com.suwayomi.tachideskSorayomi.mod`); both are labeled **Tsumiru Mod**.
 ### Install Tsumiru Mod
 
 **Android**
@@ -72,7 +73,7 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 1. Download one of the unsigned IPAs from the fork's [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest):
    - `tsumiru-mod-unsigned-sidebyside.ipa` (`com.suwayomi.tachideskSorayomi.mod`) — recommended; installs alongside the stock Tsumiru app.
    - `tsumiru-mod-unsigned-sameid.ipa` (`com.suwayomi.tachideskSorayomi`) — uses the stock bundle ID; it cannot coexist with the App Store Tsumiru app, so back up and uninstall the stock app first.
-2. Sign and install it with SideStore or AltStore (or TrollStore where supported). The side-by-side app is labeled **Tsumiru Mod Side**; the same-ID app is labeled **Tsumiru Mod**.
+2. Sign and install it with SideStore or AltStore (or TrollStore where supported). The side-by-side app is labeled **Tsumiru Mod**; the same-ID app is labeled **Tsumiru Mod**.
 
 **Server**
 1. Run a Suwayomi server; for the paired server-side features and fixes use the [Suwayomi Server Mod fork](https://github.com/Skelomorph/Suwayomi-Server). Quick Docker install:
@@ -106,7 +107,7 @@ flutter build ios --release --no-codesign
 # package build/ios/iphoneos/Runner.app as Payload/Runner.app in Payload/Runner.app -> tsumiru-mod-unsigned-sameid.ipa
 FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.suwayomi.tachideskSorayomi.mod \
   flutter build ios --release --no-codesign
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Tsumiru Mod Side'" build/ios/iphoneos/Runner.app/Info.plist
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Tsumiru Mod'" build/ios/iphoneos/Runner.app/Info.plist
 /usr/libexec/PlistBuddy -c "Set :CFBundleName 'Tsumiru Mod Side'" build/ios/iphoneos/Runner.app/Info.plist
 # package again -> tsumiru-mod-unsigned-sidebyside.ipa
 ```

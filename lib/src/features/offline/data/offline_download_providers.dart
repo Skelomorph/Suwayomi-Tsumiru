@@ -997,6 +997,9 @@ Future<void> _resolveReadDeletes(
           downloadProtectionWindow:
               read(localDownloadProtectionWindowProvider) ?? false,
           archivedChapterIds: archivedIds,
+          pendingPerSeries: readClientDownloadLimits(
+            read(sharedPreferencesProvider),
+          ).effectivePendingPerSeries,
           enqueueServerDownload: (ids) async {
             final selected = await enqueueServerDownloadBatch(read, ids);
             if (selected.isNotEmpty) {
@@ -1933,6 +1936,7 @@ Future<void> reconcileMangaCore({
   Set<int> newlyReadChapterIds = const {},
   bool downloadProtectionWindow = false,
   Set<int> archivedChapterIds = const {},
+  int pendingPerSeries = kAutoQueuePerSeries,
 }) async {
   Future<void> verifyCurrentPermission() async {
     if (isCurrent?.call() == false) throw const AccountPermissionUnavailable();
@@ -1977,7 +1981,7 @@ Future<void> reconcileMangaCore({
       final wasPending =
           original?.deviceState == OfflineDeviceState.queued ||
           original?.deviceState == OfflineDeviceState.downloading;
-      if (!wasPending && pendingForManga >= kAutoQueuePerSeries) return;
+      if (!wasPending && pendingForManga >= pendingPerSeries) return;
       try {
         if (!generations.containsKey(id)) return;
         final admitted = await coordinator.queueChapter(
@@ -2158,6 +2162,37 @@ Future<void> _reconcileAccountManga(
       return;
     }
   }
+  // Queue any missing server chapters before waiting on the device download
+  // lock; the server owns source/delivery limits.
+  try {
+    final serverCandidates = await planMangaServerFetch(
+      db: read(offlineDatabaseProvider),
+      nets: read(safetyNetConfigProvider),
+      mangaId: mangaId,
+      sessionProtected: read(sessionReadChaptersProvider),
+      deleteWhileReadingSlots: read(
+        localDeleteSettingsProvider,
+      ).deleteWhileReading,
+      newlyReadChapterIds: newlyReadChapterIds,
+      downloadProtectionWindow:
+          read(localDownloadProtectionWindowProvider) ?? false,
+      archivedChapterIds: archivedIds,
+    );
+    if (serverCandidates.isNotEmpty) {
+      final selected = await enqueueServerDownloadBatch(read, serverCandidates);
+      if (!current()) return;
+      if (selected.isNotEmpty) {
+        awaitingServerDownloads.add(mangaId);
+        offlineCatchUpActivity.changed();
+        await preferences.setStringList(awaitingKey, [
+          for (final id in awaitingServerDownloads) '$id',
+        ]);
+      }
+    }
+  } catch (e) {
+    logger.w('Offline: server pre-enqueue skipped manga $mangaId: $e');
+  }
+  if (!current()) return;
   final planMs = watch.elapsedMilliseconds;
   final reconciled = await background.withOwnership(() async {
     if (!await adoptWorkerObligations(read)) return false;
@@ -2181,6 +2216,9 @@ Future<void> _reconcileAccountManga(
       downloadProtectionWindow:
           read(localDownloadProtectionWindowProvider) ?? false,
       archivedChapterIds: archivedIds,
+      pendingPerSeries: readClientDownloadLimits(
+        preferences,
+      ).effectivePendingPerSeries,
       enqueueServerDownload: (ids) async {
         if (!current()) throw StateError('Authentication session changed');
         await verifyDownloadPermission(read);
@@ -2188,7 +2226,6 @@ Future<void> _reconcileAccountManga(
         final selected = await enqueueServerDownloadBatch(
           read,
           ids,
-          allowOverBudget: userInitiated,
         );
         if (!current()) throw StateError('Authentication session changed');
         if (selected.isNotEmpty) {
@@ -2265,6 +2302,29 @@ OfflineReconciler _previewReconciler({
   downloadProtectionWindow: downloadProtectionWindow,
   archivedChapterIds: archivedChapterIds,
 );
+
+/// Unlocked list of chapters the server still needs to fetch for [mangaId].
+/// Used to submit client -> server queue requests before taking the device
+/// download lock.
+Future<Set<int>> planMangaServerFetch({
+  required OfflineDatabase db,
+  required SafetyNetConfig nets,
+  required int mangaId,
+  Set<int> sessionProtected = const {},
+  int deleteWhileReadingSlots = 0,
+  Set<int> newlyReadChapterIds = const {},
+  bool downloadProtectionWindow = false,
+  Set<int> archivedChapterIds = const {},
+}) => _previewReconciler(
+  db: db,
+  nets: nets,
+  serverDownloads: true,
+  sessionProtected: sessionProtected,
+  deleteWhileReadingSlots: deleteWhileReadingSlots,
+  newlyReadChapterIds: newlyReadChapterIds,
+  downloadProtectionWindow: downloadProtectionWindow,
+  archivedChapterIds: archivedChapterIds,
+).serverFetchCandidates(mangaId);
 
 // Series whose chapters the launch pass reads in one query.
 const _launchPlanBatch = 100;
@@ -2360,6 +2420,9 @@ Future<void> _reconcileAllAtLaunch(ProviderContainer container) async {
             .read(localDeleteSettingsProvider)
             .deleteWhileReading,
         archivedChapterIds: archivedIds,
+        pendingPerSeries: readClientDownloadLimits(
+          container.read(sharedPreferencesProvider),
+        ).effectivePendingPerSeries,
         withOwnership: background.withOwnership,
         removeFromWorker: (id, gen) async {
           if (!current()) throw StateError('Authentication session changed');

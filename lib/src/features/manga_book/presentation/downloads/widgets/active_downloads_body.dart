@@ -154,9 +154,14 @@ class ActiveDeviceDownloadsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries =
-        ref.watch(offlineActiveDownloadsProvider).value ??
-        const <OfflineActiveDownload>[];
+    // Only chapters with live page progress are actually active; stale DB rows
+    // left in `downloading` (pending/queued work after a restart) belong to the
+    // pending On device view, not Active.
+    final liveProgress = ref.watch(offlineDownloadProgressProvider);
+    final entries = (ref.watch(offlineActiveDownloadsProvider).value ??
+            const <OfflineActiveDownload>[])
+        .where((e) => liveProgress.containsKey(e.chapterId))
+        .toList();
     if (entries.isEmpty) {
       return Center(
         child: Emoticons(title: context.l10n.downloadsActiveOnDeviceEmpty),

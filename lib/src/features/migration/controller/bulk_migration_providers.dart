@@ -28,6 +28,7 @@ import '../../offline/data/offline_background_downloads.dart';
 import '../../offline/data/offline_chapter_catchup.dart';
 import '../../offline/data/offline_download_permission.dart';
 import '../../offline/data/offline_download_providers.dart';
+import '../../offline/data/offline_queue_limits.dart';
 import '../../offline/data/offline_repository.dart';
 import '../../offline/data/offline_runtime_storage.dart';
 import '../../offline/data/offline_server_identity_repository.dart';
@@ -256,6 +257,9 @@ Future<bool> migrateOfflineLocalState(
                     mangaId: id,
                     deleteWhileReadingSlots: deleteSlots,
                     archivedChapterIds: archivedIds,
+                    pendingPerSeries: readClientDownloadLimits(
+                      container.read(sharedPreferencesProvider),
+                    ).effectivePendingPerSeries,
                     enqueueServerDownload: (ids) async {
                       if (!current()) return const <int>{};
                       await downloads.addChaptersBatchToDownloadQueue(ids);

@@ -33,6 +33,7 @@ import '../offline_download_providers.dart' show pageImageExt;
 import '../offline_media_storage.dart';
 import '../offline_page_store_io.dart';
 import '../offline_paths.dart';
+import '../offline_queue_limits.dart';
 import '../offline_server_identity.dart';
 import '../offline_storage_identity.dart';
 import 'background_chapter_fetch.dart';
@@ -85,6 +86,7 @@ class DownloadTaskHandler extends TaskHandler {
   // In-flight work has left the queue; exclude it when merging resumed drift rows.
   final Set<int> _inFlight = <int>{};
   int _pageConcurrency = 4;
+  ClientDownloadLimits _limits = ClientDownloadLimits.unlimited;
   Future<void> _logTail = Future.value();
 
   var _stopping = false;
@@ -160,6 +162,7 @@ class DownloadTaskHandler extends TaskHandler {
           (prefs.getInt(DBKeys.offlineDownloadConcurrency.name) ??
                   DBKeys.offlineDownloadConcurrency.initial as int)
               .clamp(1, 10);
+      _limits = readClientDownloadLimits(prefs);
     } catch (_) {}
 
     _lock = BackgroundDownloadLock(File('${order.baseDir}/.bg_lock'));
@@ -293,7 +296,7 @@ class DownloadTaskHandler extends TaskHandler {
       final progress = active != null && _total > 0
           ? (_done / _total).clamp(0.0, 1.0)
           : null;
-      await _http
+      final res = await _http
           .post(
             Uri.parse('$_serverBase/api/v1/mod/devices/$deviceId/sync'),
             headers: headers,
@@ -306,6 +309,16 @@ class DownloadTaskHandler extends TaskHandler {
             }),
           )
           .timeout(_httpTimeout);
+      try {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map && decoded['clientLimits'] is Map) {
+          await saveClientDownloadLimits(prefs, {
+            for (final entry in (decoded['clientLimits'] as Map).entries)
+              '${entry.key}': entry.value,
+          });
+          _limits = readClientDownloadLimits(prefs);
+        }
+      } catch (_) {}
     } catch (_) {
       // Optional mod API; older servers or transient errors are ignored.
     }
@@ -520,9 +533,9 @@ class DownloadTaskHandler extends TaskHandler {
       final manga = _mangaOf[id];
       if (manga == null) return id;
       final activeForManga = activeCounts[manga] ?? 0;
-      if (activeForManga >= kDeviceChaptersPerSeries) continue;
+      if (activeForManga >= _limits.effectiveChaptersPerSeries) continue;
       if (activeForManga == 0) {
-        if (activeCounts.length < kDeviceMaxActiveSeries) return id;
+        if (activeCounts.length < _limits.effectiveMaxActiveSeries) return id;
         continue;
       }
       activeSeriesFallback ??= id;
@@ -534,7 +547,7 @@ class DownloadTaskHandler extends TaskHandler {
     final active = <Future<void>>{};
     var parked = false;
     while (!_stopping && !_paused && !parked) {
-      while (active.length < kDeviceMaxActiveChapters) {
+      while (active.length < _limits.effectiveMaxActiveChapters) {
         final next = _nextQueuedChapter();
         if (next == null) break;
         _queue.remove(next);
