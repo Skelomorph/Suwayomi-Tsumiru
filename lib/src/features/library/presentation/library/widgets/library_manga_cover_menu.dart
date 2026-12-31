@@ -337,7 +337,12 @@ Future<void> keepLibraryMangasOffline(
   if (!current()) return;
   // Refresh serverIsDownloaded before reconciliation so downloads take the correct server/device route.
   unawaited(
-    syncAndReconcileMangaSet(container, ids.toSet(), userInitiated: true),
+    syncAndReconcileMangaSet(
+      container,
+      ids.toSet(),
+      userInitiated: true,
+      allowOverBudget: true,
+    ),
   );
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(

@@ -21,6 +21,9 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 - **Keep-rule backfill:** keep-rule series outside the recent Updates-feed window are revisited in a bounded rotation (up to 10 per catch-up pass), prioritizing series whose local chapter count is behind the server count, so **Download All Unread** and other keep rules auto-enqueue missing chapters without opening the manga page; added backfill selection tests.
 - **Scrolling/Downloads performance:** disabled fade-in animations for dense Library/Download thumbnails, limited Library badge rebuilds to changed offline membership, deduplicated the On-device series stream to avoid whole-list rebuilds on no-op DB writes, and raised the decoded image cache item cap to 2000 under the existing 256 MB byte cap.
 
+### Bug Fixes
+- **Keep-rule changes blocked by full server-fetch budget:** setting a keep rule (or applying a pulled rule change) now sends its first per-series batch even when the rolling pending budget is exhausted, instead of silently selecting zero chapters. Stale/errored/absent pending obligations are pruned against the live server queue after a short grace instead of blocking new work for the 2-hour TTL, and the reconciler only charges server-fetch attempts for chapters actually enqueued.
+
 ## 1.8.0-mod.4.2 - 2026-12-30
 
 ### Bug Fixes

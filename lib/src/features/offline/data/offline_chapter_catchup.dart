@@ -612,6 +612,7 @@ Future<void> syncAndReconcileMangaSet(
   ProviderContainer container,
   Set<int> mangaIds, {
   bool userInitiated = false,
+  bool allowOverBudget = false,
 }) async {
   if (mangaIds.isEmpty) return;
   if (!container.read(offlineActiveProvider)) return;
@@ -624,6 +625,7 @@ Future<void> syncAndReconcileMangaSet(
     mangaIds,
     current,
     userInitiated: userInitiated,
+    allowOverBudget: allowOverBudget,
   );
   if (!current()) return;
   try {
@@ -641,6 +643,7 @@ Future<bool> _syncAndReconcile(
   Set<int> mangaIds,
   bool Function() current, {
   bool userInitiated = false,
+  bool allowOverBudget = false,
 }) async {
   var allSynced = true;
   for (final mangaId in mangaIds) {
@@ -663,6 +666,7 @@ Future<bool> _syncAndReconcile(
         current,
         newlyReadChapterIds: newlyRead,
         userInitiated: userInitiated,
+        allowOverBudget: allowOverBudget,
       )) {
         allSynced = false;
       }
@@ -682,6 +686,7 @@ Future<bool> _reconcileTracked(
   bool Function() current, {
   Set<int> newlyReadChapterIds = const {},
   bool userInitiated = false,
+  bool allowOverBudget = false,
 }) async {
   if (!current() || !downloadPermissionAllowed(container.read)) return false;
   final manager = container.read(offlineDownloadManagerProvider);
@@ -746,7 +751,7 @@ Future<bool> _reconcileTracked(
               final selected = await enqueueServerDownloadBatch(
                 container.read,
                 ids,
-                allowOverBudget: userInitiated,
+                allowOverBudget: allowOverBudget,
               );
               // Failed enqueues create no drain edge to retry an obligation.
               if (!current()) {
