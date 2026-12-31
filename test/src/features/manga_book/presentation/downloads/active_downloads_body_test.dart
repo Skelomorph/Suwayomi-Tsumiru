@@ -24,6 +24,7 @@ DownloadDto _download({
   required String mangaTitle,
   required double progress,
   required int position,
+  String? sourceName,
 }) => Fragment$DownloadDto(
   chapter: Fragment$DownloadDto$chapter(
     id: chapterId,
@@ -35,6 +36,9 @@ DownloadDto _download({
   manga: Fragment$DownloadDto$manga(
     id: mangaId,
     title: mangaTitle,
+    source: sourceName == null
+        ? null
+        : Fragment$DownloadDto$manga$source(id: '42', name: sourceName),
     user: Fragment$DownloadDto$manga$user(downloadCount: 0, inLibrary: true),
   ),
   progress: progress,
@@ -160,6 +164,7 @@ void main() {
                   chapterName: 'Episode 2 (ch. 2)',
                   mangaId: 20,
                   mangaTitle: 'Superfish',
+                  sourceName: 'MangaFire',
                   progress: 0.5,
                   position: 1,
                 ),
@@ -180,6 +185,7 @@ void main() {
 
     expect(find.text('Superfish'), findsOneWidget);
     expect(find.text('Episode 2 (ch. 2)'), findsOneWidget);
+    expect(find.text('Source: MangaFire'), findsOneWidget);
     expect(find.text('50%'), findsOneWidget);
     expect(find.text('Episode 1 (ch. 1)'), findsNothing);
   });

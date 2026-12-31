@@ -19,6 +19,7 @@ fragment DownloadDto on DownloadType {
         thumbnailUrl
         source {
             id
+            name
         }
     }
     progress

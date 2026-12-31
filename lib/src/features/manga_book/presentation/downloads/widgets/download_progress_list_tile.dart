@@ -166,6 +166,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
       ),
     );
     final colorScheme = context.theme.colorScheme;
+    final sourceName = downloadUpdate.manga.source?.name?.trim();
     final isError = downloadUpdate.state == DownloadState.ERROR;
     final isDownloading = downloadUpdate.state == DownloadState.DOWNLOADING;
     final hasErrorMessage = (downloadUpdate.errorMessage?.trim().isNotEmpty ?? false);
@@ -338,6 +339,15 @@ class DownloadProgressListTile extends HookConsumerWidget {
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
+                          if (sourceName != null && sourceName.isNotEmpty)
+                            Text(
+                              '${context.l10n.source}: $sourceName',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.primary,
+                              ),
+                            ),
                           if (isDownloading)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
@@ -422,6 +432,13 @@ class DownloadProgressListTile extends HookConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
+              if (sourceName != null && sourceName.isNotEmpty)
+                Text(
+                  '${context.l10n.source}: $sourceName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colorScheme.primary),
+                ),
               Text(
                 _stateText(context, downloadUpdate, liveProgress),
                 maxLines: 2,

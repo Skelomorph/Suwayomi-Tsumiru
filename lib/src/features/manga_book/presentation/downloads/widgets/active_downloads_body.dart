@@ -22,6 +22,7 @@ class ActiveServerDownload {
     required this.seriesTitle,
     required this.chapterName,
     required this.progress,
+    this.sourceName,
   });
 
   final int mangaId;
@@ -29,6 +30,7 @@ class ActiveServerDownload {
   final String seriesTitle;
   final String chapterName;
   final double progress;
+  final String? sourceName;
 }
 
 /// Filters the already-loaded server queue map to chapters actually downloading.
@@ -46,6 +48,7 @@ List<ActiveServerDownload> activeServerDownloads(
         chapterId: d.chapter.id,
         seriesTitle: d.manga.title,
         chapterName: d.chapter.name,
+        sourceName: d.manga.source?.name,
         progress: (progressByChapter[d.chapter.id] ?? d.progress).clamp(
           0.0,
           1.0,
@@ -124,6 +127,7 @@ class _ActiveServerList extends StatelessWidget {
         return _ActiveDownloadTile(
           seriesTitle: e.seriesTitle,
           chapterName: e.chapterName,
+          sourceName: e.sourceName,
           progress: e.progress,
           onTap: () => MangaRoute(mangaId: e.mangaId).push(context),
         );
@@ -181,11 +185,13 @@ class _ActiveDownloadTile extends StatelessWidget {
     required this.seriesTitle,
     required this.chapterName,
     required this.progress,
+    this.sourceName,
     this.onTap,
   });
 
   final String seriesTitle;
   final String chapterName;
+  final String? sourceName;
   final double? progress;
   final VoidCallback? onTap;
 
@@ -194,6 +200,7 @@ class _ActiveDownloadTile extends StatelessWidget {
     final percent = progress == null
         ? 0
         : activeDownloadPercent(progress!);
+    final source = sourceName?.trim();
     return ListTile(
       leading: const Icon(FluentIcons.arrow_download_24_regular),
       title: Text(seriesTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -202,6 +209,17 @@ class _ActiveDownloadTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(chapterName, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (source != null && source.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              '${context.l10n.source}: $source',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.theme.colorScheme.primary,
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           LinearProgressIndicator(minHeight: 4, value: progress),
         ],
