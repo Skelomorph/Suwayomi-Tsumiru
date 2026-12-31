@@ -1467,7 +1467,7 @@ OfflineDownloadManager? offlineDownloadManager(Ref ref) {
       return result.pages;
     },
     fetchBytes: (url) =>
-        fetchOfflinePageBytes(ref, url, isCurrentSession: isCurrentSession),
+        fetchOfflinePageBytes(read, url, isCurrentSession: isCurrentSession),
   );
 }
 
@@ -1481,18 +1481,18 @@ http.Client offlinePageClient(Ref ref) {
 
 /// Resolves current auth per request; 401 throws [PageAuthException] for refresh/retry.
 Future<PageBytes> fetchOfflinePageBytes(
-  Ref ref,
+  OfflineRead read,
   String pageUrl, {
   required bool Function() isCurrentSession,
 }) async {
   if (!isCurrentSession()) throw StateError('Authentication session changed');
-  final authType = ref.read(authTypeKeyProvider);
-  final basicToken = ref.read(credentialsProvider).value;
-  final creds = ref.read(authCredentialsStoreProvider).value;
+  final authType = read(authTypeKeyProvider);
+  final basicToken = read(credentialsProvider).value;
+  final creds = read(authCredentialsStoreProvider).value;
   final base = Endpoints.baseApi(
-    baseUrl: ref.read(serverUrlProvider),
-    port: ref.read(serverPortProvider),
-    addPort: ref.read(serverPortToggleProvider).ifNull(),
+    baseUrl: read(serverUrlProvider),
+    port: read(serverPortProvider),
+    addPort: read(serverPortToggleProvider).ifNull(),
     appendApiToUrl: false,
   );
   final fetchUrl = '$base$pageUrl';
@@ -1507,17 +1507,16 @@ Future<PageBytes> fetchOfflinePageBytes(
       (creds?.uiAccessToken?.isNotEmpty ?? false)) {
     headers['Authorization'] = 'Bearer ${creds!.uiAccessToken}';
   }
-  applyCustomHeaders(headers, ref.read(customHttpHeadersProvider).value);
+  applyCustomHeaders(headers, read(customHttpHeadersProvider).value);
   try {
-    final prefs = ref.read(sharedPreferencesProvider);
+    final prefs = read(sharedPreferencesProvider);
     headers['X-Tsumiru-Device-Id'] = await loadOrCreateModDeviceId(prefs);
     headers['X-Tsumiru-Device-Name'] = await loadOrCreateDeviceName(prefs);
   } catch (_) {}
 
   final http.Response res;
   try {
-    res = await ref
-        .read(offlinePageClientProvider)
+    res = await read(offlinePageClientProvider)
         .get(Uri.parse(fetchUrl), headers: headers)
         .timeout(const Duration(seconds: 30));
   } on SocketException catch (e) {

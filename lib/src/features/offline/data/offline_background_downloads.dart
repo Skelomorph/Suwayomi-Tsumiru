@@ -39,43 +39,43 @@ part 'offline_background_downloads.g.dart';
 ChapterDownloadEngine? chapterDownloadEngine(Ref ref) {
   if (!ref.watch(offlineServerAccessProvider)) return null;
   final isCurrentSession = watchAuthSession(ref);
+  final read = ref.container.read;
   final parallel =
       (ref.watch(offlineDownloadConcurrencyProvider) ??
               DBKeys.offlineDownloadConcurrency.initial as int)
           .clamp(1, 10);
   return ChapterDownloadEngine(
     fetchPage: (pageUrl) =>
-        fetchOfflinePageBytes(ref, pageUrl, isCurrentSession: isCurrentSession),
+        fetchOfflinePageBytes(read, pageUrl, isCurrentSession: isCurrentSession),
     writePage: ref.watch(offlinePageStoreProvider),
     parallelPageLimit: parallel,
     refreshAuth: () async {
       if (!isCurrentSession()) return false;
       // Only ui_login credentials rotate; other 401s cannot be refreshed.
-      if (ref.read(authTypeKeyProvider) != AuthType.uiLogin) return false;
+      if (read(authTypeKeyProvider) != AuthType.uiLogin) return false;
       // Raw client prevents recursive auth-link refresh; the coordinator deduplicates concurrent 401s.
       final rawClient = GraphQLClient(
         link: HttpLink(
           Endpoints.baseApi(
-            baseUrl: ref.read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
-            port: ref.read(serverPortProvider),
-            addPort: ref.read(serverPortToggleProvider).ifNull(),
+            baseUrl: read(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+            port: read(serverPortProvider),
+            addPort: read(serverPortToggleProvider).ifNull(),
             isGraphQl: true,
           ),
           defaultHeaders: applyCustomHeaders(
             const {},
-            ref.read(customHttpHeadersProvider).value,
+            read(customHttpHeadersProvider).value,
           ),
         ),
         cache: GraphQLCache(),
         queryRequestTimeout: Duration(
           milliseconds:
-              (ref.read(serverRequestTimeoutProvider) ??
+              (read(serverRequestTimeoutProvider) ??
                   DBKeys.serverRequestTimeout.initial as int) +
               2000,
         ),
       );
-      final outcome = await ref
-          .read(authCoordinatorProvider.notifier)
+      final outcome = await read(authCoordinatorProvider.notifier)
           .refreshUiAccessToken(
             gqlClient: rawClient,
             trigger: 'offline-downloads',
@@ -119,13 +119,15 @@ OfflineDownloadCoordinator? offlineDownloadCoordinator(Ref ref) {
     },
     onProgress: (chapterId, done, total) {
       if (!isCurrentSession()) return;
-      ref
-          .read(offlineDownloadProgressProvider.notifier)
-          .start(chapterId, total: total, done: done);
+      read(offlineDownloadProgressProvider.notifier).start(
+        chapterId,
+        total: total,
+        done: done,
+      );
     },
     onProgressDone: (chapterId) {
       if (!isCurrentSession()) return;
-      ref.read(offlineDownloadProgressProvider.notifier).clear(chapterId);
+      read(offlineDownloadProgressProvider.notifier).clear(chapterId);
     },
     onChapterDownloaded: (chapterId) => queueArchiveDownloadConfirmation(
       read,
@@ -140,9 +142,10 @@ OfflineDownloadCoordinator? offlineDownloadCoordinator(Ref ref) {
     onServerUnreachable: () => Future(() {
       if (!isCurrentSession()) return;
       try {
-        ref
-            .read(serverUnreachableProvider.notifier)
-            .set(true, reason: 'download-pump');
+        read(serverUnreachableProvider.notifier).set(
+          true,
+          reason: 'download-pump',
+        );
       } catch (_) {}
     }),
   );
