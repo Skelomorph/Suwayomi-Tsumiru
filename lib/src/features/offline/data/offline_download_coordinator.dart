@@ -6,6 +6,8 @@
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/network/graphql_errors.dart';
@@ -23,6 +25,30 @@ typedef PageUrlsResolver = Future<List<String>> Function(int chapterId);
 /// Reports progress before page rows become visible at commit.
 typedef DownloadProgressSink =
     void Function(int chapterId, int done, int total);
+
+/// Picks the next queued chapter, preferring a series not currently active so
+/// server-to-device downloads span multiple series at once.
+@visibleForTesting
+int? chooseNextQueuedChapter({
+  required Iterable<int> queuedIds,
+  required Map<int, int> mangaOf,
+  required Set<int> activeIds,
+  required Set<int> deletingIds,
+  required Map<int, int> activeMangaOf,
+}) {
+  final activeMangas = <int>{
+    for (final id in activeIds)
+      if (activeMangaOf[id] != null) activeMangaOf[id]!,
+  };
+  int? fallback;
+  for (final id in queuedIds) {
+    if (deletingIds.contains(id) || activeIds.contains(id)) continue;
+    final manga = mangaOf[id];
+    if (manga != null && !activeMangas.contains(manga)) return id;
+    fallback ??= id;
+  }
+  return fallback;
+}
 
 /// Downloads one chapter at a time, resolving auth per request and refreshing on 401.
 class OfflineDownloadCoordinator {
@@ -69,6 +95,10 @@ class OfflineDownloadCoordinator {
 
   static final Set<int> _active = {};
 
+  // Active chapter -> manga, used to pick the next queued chapter from a
+  // different series while other series have pending chapters.
+  static final Map<int, int> _activeManga = {};
+
   // Cleared after the in-flight download observes cancellation.
   static final Set<int> _cancelled = {};
 
@@ -81,6 +111,7 @@ class OfflineDownloadCoordinator {
 
   static void resetSharedStateForTest() {
     _active.clear();
+    _activeManga.clear();
     _cancelled.clear();
     _deleting.clear();
     _pumping = false;
@@ -225,6 +256,7 @@ class OfflineDownloadCoordinator {
     if (isPaused) return;
     if (_active.contains(chapter.id)) return;
     _active.add(chapter.id);
+    _activeManga[chapter.id] = chapter.mangaId;
     try {
       // Claim and state transition must be atomic with deletion.
       final started = await db.transaction(() async {
@@ -363,6 +395,7 @@ class OfflineDownloadCoordinator {
       }
     } finally {
       _active.remove(chapter.id);
+      _activeManga.remove(chapter.id);
       onProgressDone?.call(chapter.id);
       // Only the last delete claimant may clear cancellation.
       if (!_deleting.containsKey(chapter.id)) _cancelled.remove(chapter.id);
@@ -483,10 +516,14 @@ class OfflineDownloadCoordinator {
     );
     if (firstStranded != null) return firstStranded;
     final queued = await db.chaptersInState(OfflineDeviceState.queued);
-    return queued
-        .where(
-          (c) => !_deleting.containsKey(c.id) && !_active.contains(c.id),
-        )
-        .firstOrNull;
+    final nextId = chooseNextQueuedChapter(
+      queuedIds: [for (final c in queued) c.id],
+      mangaOf: {for (final c in queued) c.id: c.mangaId},
+      activeIds: _active,
+      deletingIds: _deleting.keys.toSet(),
+      activeMangaOf: _activeManga,
+    );
+    if (nextId == null) return null;
+    return queued.firstWhere((c) => c.id == nextId);
   }
 }

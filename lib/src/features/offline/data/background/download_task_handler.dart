@@ -508,16 +508,27 @@ class DownloadTaskHandler extends TaskHandler {
     return next;
   }
 
+  int? _nextQueuedChapter() {
+    final activeMangas = <int>{
+      for (final id in _inFlight)
+        if (_mangaOf[id] != null) _mangaOf[id]!,
+    };
+    int? fallback;
+    for (final id in _queue) {
+      if (_cancelled.contains(id) || _inFlight.contains(id)) continue;
+      final manga = _mangaOf[id];
+      if (manga != null && !activeMangas.contains(manga)) return id;
+      fallback ??= id;
+    }
+    return fallback;
+  }
+
   Future<void> _drain() async {
     final active = <Future<void>>{};
     var parked = false;
     while (!_stopping && !_paused && !parked) {
       while (active.length < kServerDeviceChapterConcurrency) {
-        final next = _queue
-            .where(
-              (c) => !_cancelled.contains(c) && !_inFlight.contains(c),
-            )
-            .firstOrNull;
+        final next = _nextQueuedChapter();
         if (next == null) break;
         _queue.remove(next);
         _inFlight.add(next);

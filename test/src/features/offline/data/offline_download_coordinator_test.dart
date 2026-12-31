@@ -246,4 +246,23 @@ void main() {
       expect(store.deletedChapters, isNot(contains(1)));
     },
   );
+
+  test('next queued chapter prefers a series not currently active', () {
+    final next = chooseNextQueuedChapter(
+      queuedIds: [10, 11, 20, 21],
+      mangaOf: {10: 1, 11: 1, 20: 2, 21: 2},
+      activeIds: {10},
+      deletingIds: const {},
+      activeMangaOf: {10: 1},
+    );
+    expect(next, 20);
+    final fallback = chooseNextQueuedChapter(
+      queuedIds: [11, 12],
+      mangaOf: {11: 1, 12: 1},
+      activeIds: {10},
+      deletingIds: const {},
+      activeMangaOf: {10: 1},
+    );
+    expect(fallback, 11);
+  });
 }
