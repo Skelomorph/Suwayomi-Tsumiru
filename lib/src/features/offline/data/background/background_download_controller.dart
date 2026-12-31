@@ -42,7 +42,6 @@ import '../offline_download_stall.dart';
 import '../offline_media_storage.dart';
 import '../offline_page_store.dart';
 import '../offline_paths.dart';
-import '../offline_runtime_storage.dart';
 import '../offline_queue_limits.dart';
 import '../offline_repository.dart';
 import '../offline_server_identity_repository.dart';
@@ -219,8 +218,11 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       await _clearStall();
       return true;
     }
-    final storage = _ref.read(offlineRuntimeStorageProvider);
-    if (storage == null || !await storage.store.isMediaAvailable()) {
+    if (!_ref.read(offlineEnabledProvider)) {
+      await _clearStall();
+      return true;
+    }
+    if (!await _store.isMediaAvailable()) {
       _ref.read(offlineDownloadRestrictionProvider.notifier).set(
         'storage_missing',
       );
@@ -791,10 +793,9 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   }
 
   Future<List<OfflineChapter>> _pendingChapters() async {
-    final storage = _ref.read(offlineRuntimeStorageProvider);
-    if (storage == null) return const [];
-    final queued = await storage.db.chaptersInState(OfflineDeviceState.queued);
-    final downloading = await storage.db.chaptersInState(
+    if (!_ref.read(offlineEnabledProvider)) return const [];
+    final queued = await _db.chaptersInState(OfflineDeviceState.queued);
+    final downloading = await _db.chaptersInState(
       OfflineDeviceState.downloading,
     );
     return [...queued, ...downloading];
@@ -1123,7 +1124,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> replayOnResume() async {
     // A storage-location switch can briefly detach runtime storage; skip this
     // resume replay instead of surfacing an unavailable-storage error.
-    if (_ref.read(offlineRuntimeStorageProvider) == null) return;
+    if (!_ref.read(offlineEnabledProvider)) return;
     _allowRecovery();
     _retrySooner();
     // Replaying would pause a running service: show what it logged instead,
@@ -1189,9 +1190,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   /// without the lock. The full replay waits for the service to stop.
   Future<void> applyLoggedCompletions() async {
     if (!_isAndroid()) return;
-    final storage = _ref.read(offlineRuntimeStorageProvider);
-    if (storage == null) return;
-    if (!await storage.store.isMediaAvailable()) return;
+    if (!_ref.read(offlineEnabledProvider)) return;
+    if (!await _store.isMediaAvailable()) return;
     await _restoreActiveAttempt();
     final latest = <int, ChapterEntry>{};
     for (final entry in await _log.parse()) {
@@ -1317,16 +1317,13 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Future<void> _replay({bool Function()? isCurrent, bool scoped = false}) =>
       withOwnership(() async {
         if (isCurrent?.call() == false) return;
-        final storage = _ref.read(offlineRuntimeStorageProvider);
-        if (storage == null) return;
-        if (!await storage.store.isMediaAvailable()) return;
+        if (!_ref.read(offlineEnabledProvider)) return;
+        if (!await _store.isMediaAvailable()) return;
         _replayStarts++;
         await replayCompletionLog(
-          db: storage.db,
-          store: storage.store,
-          log: BackgroundCompletionLog(
-            File('${storage.paths.baseDir}/.bg_completion.log'),
-          ),
+          db: _db,
+          store: _store,
+          log: _log,
           runChapters: scoped
               ? {for (final chapter in await _pendingChapters()) chapter.id}
               : null,
