@@ -5302,5 +5302,16 @@
       }
     }
   },
-  "modCrossDeviceNone": "No missing chapters from other devices to queue"
+  "modCrossDeviceNone": "No missing chapters from other devices to queue",
+  "archiveUnavailableTitle": "Archive unavailable — downloads are waiting",
+  "archiveUnavailableBody": "Chapters already in the archive will not be re-fetched from their sources. Downloads resume automatically when the archive returns.",
+  "archiveUnavailableReason": "Reason: {reason}",
+  "@archiveUnavailableReason": {
+    "description": "Details shown under the archive-unavailable banner",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -2,6 +2,14 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
+## Unreleased (branch test build; no formal release during freeze)
+
+Backlog review: #25 archive-outage resilience completed and verified; remaining resilience follow-ups recorded as #26-#29 in `HomeLab/docs/suwayomi-backlog.md`; #14 and #23 remain deferred.
+
+- **Archive unavailable banner/status:** polls `GET /api/v1/mod/archive/status` every 15 s and shows a persistent `ArchiveUnavailableBanner` in the app shell ("Archive unavailable - downloads are waiting"; archived chapters are not re-fetched from sources, with server reason and retry). Existing queued rows show the server's `ARCHIVE_UNAVAILABLE` message; banner clears automatically when the server reports the archive is available again. Poller is cancellation-safe for widget tests.
+- **Tests:** `archive_status_test.dart` covers parsing/warning rules; full Flutter suite on upgraded macOS build VM (8 vCPU/12 GB).
+- **CI:** `Mod Build` Android and iOS jobs now target the self-hosted macOS runner (`self-hosted, macOS, X64, macos-build`) with bash/native signing setup; signing keystore remains in GitHub repo secrets and is decoded only during the job, then removed. W11-1 runner deprecated/removed.
+
 ## 1.8.0-mod.4.3 - 2026-12-31
 
 Backlog review: #20 keep-rule backfill, #12 performance, and #21/#24 build/label verification are complete; #14 and #23 remain deferred by user per `HomeLab/docs/suwayomi-backlog.md`.

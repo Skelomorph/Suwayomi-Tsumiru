@@ -12,10 +12,18 @@ permissions:
 
 jobs:
   android:
-    runs-on: [self-hosted, Windows, X64, android-w11]
+    runs-on: [self-hosted, macOS, X64, macos-build]
     timeout-minutes: 45
+    env:
+      PATH: /Users/macos/development/flutter/bin:/Users/macos/Tools/jdk21/Contents/Home/bin:/Users/macos/Library/Android/sdk/platform-tools:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      JAVA_HOME: /Users/macos/Tools/jdk21/Contents/Home
+      ANDROID_HOME: /Volumes/BuildData/Android/sdk
+      ANDROID_SDK_ROOT: /Volumes/BuildData/Android/sdk
+      GRADLE_USER_HOME: /Volumes/BuildData/gradle-android
+      LANG: en_US.UTF-8
     steps:
       - uses: actions/checkout@v4
+      - run: flutter --version
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
@@ -27,25 +35,26 @@ jobs:
           STORE_PASSWORD: ${{ secrets.MOD_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.MOD_KEY_PASSWORD }}
         run: |
-          [IO.File]::WriteAllBytes("app/release-keystore.jks", [Convert]::FromBase64String($env:KEYSTORE_BASE64))
-          @(
-            "storeFile=release-keystore.jks",
-            "keyAlias=$env:KEY_ALIAS",
-            "storePassword=$env:STORE_PASSWORD",
-            "keyPassword=$env:KEY_PASSWORD"
-          ) | Set-Content -Path key.properties -Encoding ascii
+          printf '%s' "$KEYSTORE_BASE64" | base64 -D > app/release-keystore.jks
+          cat > key.properties <<EOF
+          storeFile=release-keystore.jks
+          keyAlias=$KEY_ALIAS
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          EOF
+          chmod 600 app/release-keystore.jks key.properties
       - name: Build same-ID APK
         run: |
           flutter build apk --release
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sameid.apk
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sameid.apk
       - name: Build side-by-side APK
         run: |
           flutter build apk --release --android-project-arg=sideBySide=1
-          Copy-Item build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sidebyside.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sidebyside.apk
       - name: Remove signing files
         if: always()
-        run: Remove-Item -Force -ErrorAction SilentlyContinue android/app/release-keystore.jks, android/key.properties
+        run: rm -f android/app/release-keystore.jks android/key.properties
       - uses: actions/upload-artifact@v4
         with:
           name: tsumiru-mod-android
@@ -53,16 +62,15 @@ jobs:
 
   ios:
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-15
+    runs-on: [self-hosted, macOS, X64, macos-build]
     timeout-minutes: 60
+    env:
+      PATH: /Users/macos/development/flutter/bin:/Users/macos/ruby-3.3.14/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      SSL_CERT_FILE: /etc/ssl/cert.pem
+      LANG: en_US.UTF-8
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-          pub-cache: true
+      - run: flutter --version
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs

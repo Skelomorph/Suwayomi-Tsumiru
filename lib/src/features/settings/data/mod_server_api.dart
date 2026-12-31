@@ -524,6 +524,68 @@ Future<Map<String, Object?>?> fetchModDevices(WidgetRef ref) => _requestModJson(
   prefs: ref.read(sharedPreferencesProvider),
 );
 
+/// Fetch archive availability/index status from the server mod API.
+Future<Map<String, Object?>?> fetchModArchiveStatus(Ref ref) => _requestModJson(
+  base: _serverBase(
+    baseUrl: ref.read(serverUrlProvider),
+    port: ref.read(serverPortProvider),
+    addPort: ref.read(serverPortToggleProvider) ?? false,
+  ),
+  headers: _buildHeaders(
+    ref.read(authCredentialsStoreProvider).value,
+    ref.read(customHttpHeadersProvider).value,
+    basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
+    basicToken: ref.read(credentialsProvider).value,
+  ),
+  method: 'GET',
+  path: '/archive/status',
+  prefs: ref.read(sharedPreferencesProvider),
+);
+
+/// Archive status returned by `GET /api/v1/mod/archive/status`.
+class ModArchiveStatus {
+  const ModArchiveStatus({
+    required this.enabled,
+    required this.available,
+    this.reason,
+    this.checkedAt,
+    this.stale = false,
+    this.indexAvailable = false,
+    this.indexedChapters,
+    this.fallbackBlocked = false,
+  });
+
+  final bool enabled;
+  final bool available;
+  final String? reason;
+  final int? checkedAt;
+  final bool stale;
+  final bool indexAvailable;
+  final int? indexedChapters;
+  final bool fallbackBlocked;
+
+  /// Warning is only shown when the server confirms the archive is unavailable and
+  /// archived chapters are waiting instead of falling back to sources.
+  bool get showWarning => enabled && fallbackBlocked;
+
+  static ModArchiveStatus? fromResponse(Map<String, Object?>? response) {
+    if (response == null) return null;
+    final available = response['available'];
+    if (available is! bool) return null;
+    final reason = response['reason']?.toString().trim();
+    return ModArchiveStatus(
+      enabled: response['enabled'] == true,
+      available: available,
+      reason: reason == null || reason.isEmpty ? null : reason,
+      checkedAt: (response['checkedAt'] as num?)?.toInt(),
+      stale: response['stale'] == true,
+      indexAvailable: response['indexAvailable'] == true,
+      indexedChapters: (response['indexedChapters'] as num?)?.toInt(),
+      fallbackBlocked: response['fallbackBlocked'] == true,
+    );
+  }
+}
+
 /// Fetch known devices + compatibility info from a container (periodic UI refresh).
 Future<Map<String, Object?>?> fetchModDevicesForContainer(
   ProviderContainer container,

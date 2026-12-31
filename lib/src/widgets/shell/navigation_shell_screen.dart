@@ -31,6 +31,7 @@ import '../../features/manga_book/presentation/updates/controller/updates_new_ch
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/data/server_reachability.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
+import '../../features/offline/presentation/archive_unavailable_banner.dart';
 import '../../features/settings/presentation/appearance/widgets/eink_mode/eink_mode_settings.dart';
 import '../../features/settings/presentation/appearance/widgets/navigation_bar/navigation_bar_settings.dart';
 import '../../features/settings/presentation/general/widgets/start_screen_tile.dart';
@@ -292,6 +293,9 @@ class NavigationShellScreen extends HookConsumerWidget {
                         body: Column(
                           children: [
                             const UpdateProgressBanner(),
+                            ArchiveUnavailableBanner(
+                              insetTop: !updateBannerVisible,
+                            ),
                             AccountStorageRecoveryBanner(
                               insetTop: !updateBannerVisible,
                             ),
@@ -319,6 +323,7 @@ class NavigationShellScreen extends HookConsumerWidget {
         body: Column(
           children: [
             const UpdateProgressBanner(),
+            ArchiveUnavailableBanner(insetTop: !updateBannerVisible),
             AccountStorageRecoveryBanner(insetTop: !updateBannerVisible),
             Expanded(child: content),
             const IncognitoBanner(),
