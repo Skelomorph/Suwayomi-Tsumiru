@@ -19,7 +19,7 @@ jobs:
       JAVA_HOME: /Users/macos/Tools/jdk21/Contents/Home
       ANDROID_HOME: /Volumes/BuildData/Android/sdk
       ANDROID_SDK_ROOT: /Volumes/BuildData/Android/sdk
-      GRADLE_USER_HOME: /Volumes/BuildData/gradle-android
+      GRADLE_USER_HOME: /Users/macos/.gradle-android
       LANG: en_US.UTF-8
     steps:
       - uses: actions/checkout@v4
