@@ -247,22 +247,30 @@ void main() {
     },
   );
 
-  test('next queued chapter prefers a series not currently active', () {
-    final next = chooseNextQueuedChapter(
-      queuedIds: [10, 11, 20, 21],
-      mangaOf: {10: 1, 11: 1, 20: 2, 21: 2},
-      activeIds: {10},
+  test('next queued chapter uses 3 series with up to 3 chapters each', () {
+    final mangaOf = {
+      10: 1, 11: 1, 12: 1, 13: 1,
+      20: 2, 21: 2, 22: 2, 23: 2,
+      30: 3, 31: 3, 32: 3, 33: 3,
+      40: 4,
+    };
+    final queued = [10, 11, 12, 13, 20, 21, 22, 23, 30, 31, 32, 33, 40];
+    int? pick(Map<int, int> activeManga) => chooseNextQueuedChapter(
+      queuedIds: queued.where((id) => !activeManga.containsKey(id)),
+      mangaOf: mangaOf,
+      activeIds: activeManga.keys.toSet(),
       deletingIds: const {},
-      activeMangaOf: {10: 1},
+      activeMangaOf: activeManga,
     );
-    expect(next, 20);
-    final fallback = chooseNextQueuedChapter(
-      queuedIds: [11, 12],
-      mangaOf: {11: 1, 12: 1},
-      activeIds: {10},
-      deletingIds: const {},
-      activeMangaOf: {10: 1},
-    );
-    expect(fallback, 11);
+    // Starts series 2 and 3 before filling series 1's remaining slots.
+    expect(pick({10: 1}), 20);
+    expect(pick({10: 1, 20: 2}), 30);
+    // With 3 series active, a 4th series is not started; active series fill to 3.
+    expect(pick({10: 1, 20: 2, 30: 3}), 11);
+    expect(pick({10: 1, 11: 1, 20: 2, 30: 3}), 12);
+    // A series at 3 active chapters is skipped; the next active series fills.
+    expect(pick({10: 1, 11: 1, 12: 1, 20: 2, 30: 3}), 21);
+    // Once only 2 series remain active, a new series may start.
+    expect(pick({10: 1, 11: 1, 12: 1, 20: 2}), 30);
   });
 }

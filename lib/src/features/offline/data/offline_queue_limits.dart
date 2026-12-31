@@ -16,7 +16,7 @@ const kDefaultQueueMaxChapters = 50;
 
 /// Auto keep-rule queueing keeps at most this many pending chapters per series
 /// so the device queue spans several series instead of filling from one.
-const kAutoQueuePerSeries = 4;
+const kAutoQueuePerSeries = 3;
 
 int queueMaxChaptersOf(SharedPreferences prefs) =>
     (prefs.getInt(kQueueMaxChaptersPref) ?? kDefaultQueueMaxChapters).clamp(

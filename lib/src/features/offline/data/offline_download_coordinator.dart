@@ -26,8 +26,10 @@ typedef PageUrlsResolver = Future<List<String>> Function(int chapterId);
 typedef DownloadProgressSink =
     void Function(int chapterId, int done, int total);
 
-/// Picks the next queued chapter, preferring a series not currently active so
-/// server-to-device downloads span multiple series at once.
+/// Picks the next queued chapter for the server-to-device scheduler: at most
+/// [maxActiveSeries] series download at once, each with up to
+/// [maxChaptersPerSeries] chapters; new series start before filling an active
+/// series up to its chapter limit.
 @visibleForTesting
 int? chooseNextQueuedChapter({
   required Iterable<int> queuedIds,
@@ -35,19 +37,28 @@ int? chooseNextQueuedChapter({
   required Set<int> activeIds,
   required Set<int> deletingIds,
   required Map<int, int> activeMangaOf,
+  int maxActiveSeries = kDeviceMaxActiveSeries,
+  int maxChaptersPerSeries = kDeviceChaptersPerSeries,
 }) {
-  final activeMangas = <int>{
-    for (final id in activeIds)
-      if (activeMangaOf[id] != null) activeMangaOf[id]!,
-  };
-  int? fallback;
+  final activeCounts = <int, int>{};
+  for (final id in activeIds) {
+    final manga = activeMangaOf[id];
+    if (manga != null) activeCounts[manga] = (activeCounts[manga] ?? 0) + 1;
+  }
+  int? activeSeriesFallback;
   for (final id in queuedIds) {
     if (deletingIds.contains(id) || activeIds.contains(id)) continue;
     final manga = mangaOf[id];
-    if (manga != null && !activeMangas.contains(manga)) return id;
-    fallback ??= id;
+    if (manga == null) return id;
+    final activeForManga = activeCounts[manga] ?? 0;
+    if (activeForManga >= maxChaptersPerSeries) continue;
+    if (activeForManga == 0) {
+      if (activeCounts.length < maxActiveSeries) return id;
+      continue;
+    }
+    activeSeriesFallback ??= id;
   }
-  return fallback;
+  return activeSeriesFallback;
 }
 
 /// Downloads one chapter at a time, resolving auth per request and refreshing on 401.
@@ -478,20 +489,22 @@ class OfflineDownloadCoordinator {
     _pausedForOffline = false;
     _permissionHeld = false;
     try {
-      // Server-to-device pulls are not source-restricted: run a few chapters
-      // concurrently so archived/server chapters transfer at LAN speed.
-      Future<void> worker() async {
-        while (true) {
-          if (isPaused || _pausedForOffline || _permissionHeld) break;
+      // Server-to-device pulls are not source-restricted: 3 series at a time,
+      // up to 3 chapters per series (9 concurrent chapters).
+      final tasks = <Future<void>>{};
+      while (true) {
+        if (isPaused || _pausedForOffline || _permissionHeld) break;
+        while (tasks.length < kDeviceMaxActiveChapters) {
           final next = await _nextChapter();
           if (next == null) break;
-          await enqueueChapter(next);
+          late final Future<void> task;
+          task = enqueueChapter(next).whenComplete(() => tasks.remove(task));
+          tasks.add(task);
         }
+        if (tasks.isEmpty) break;
+        await Future.any(tasks.toList());
       }
-
-      await Future.wait([
-        for (var i = 0; i < kServerDeviceChapterConcurrency; i++) worker(),
-      ]);
+      if (tasks.isNotEmpty) await Future.wait(tasks.toList());
     } finally {
       _pumping = false;
     }

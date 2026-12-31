@@ -11,7 +11,12 @@ import '../../account/data/account_permission.dart';
 import 'offline_media_storage.dart';
 import 'offline_page_store.dart';
 
-const kServerDeviceChapterConcurrency = 3;
+// Server-to-device pulls are not source-restricted: allow 3 series at a time
+// with up to 3 chapters per series (9 in-flight chapters max).
+const kDeviceMaxActiveSeries = 3;
+const kDeviceChaptersPerSeries = 3;
+const kDeviceMaxActiveChapters =
+    kDeviceMaxActiveSeries * kDeviceChaptersPerSeries;
 
 /// A 401 that permits one auth refresh and retry.
 class PageAuthException implements Exception {
