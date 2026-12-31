@@ -106,7 +106,10 @@ void main() {
         onDownload: (id) async => device.add(id),
         onEvict: (_) async {},
         now: DateTime(2026),
-        onServerDownload: (ids) async => server.addAll(ids),
+        onServerDownload: (ids) async {
+          server.addAll(ids);
+          return ids;
+        },
       ).reconcileManga(1);
       final failed = (await db.chapterById(1))!;
       // LOCAL MOD: waiting on the server stays queued/resumable instead of becoming Failed.
@@ -119,6 +122,29 @@ void main() {
       );
       expect(server, {1});
       expect(device, isEmpty);
+    },
+  );
+
+  test(
+    'a full server-fetch budget defers without charging chapter attempts',
+    () async {
+      await db.upsertMangaMetadata(
+        id: 1,
+        title: 'M',
+        updatedAt: DateTime(2026),
+      );
+      await db.setKeepRule(1, OfflineKeepRule.allUnread, 3);
+      await seedChapter(1, 1, read: false, serverDl: false);
+      final plan = await OfflineReconciler(
+        db: db,
+        nets: SafetyNetConfig.off,
+        onDownload: (id) async {},
+        onEvict: (_) async {},
+        now: DateTime(2026),
+        onServerDownload: (ids) async => const <int>{},
+      ).reconcileManga(1);
+      expect(plan.toDownload, isEmpty);
+      expect((await db.chapterById(1))!.serverFetchAttempts, 0);
     },
   );
 

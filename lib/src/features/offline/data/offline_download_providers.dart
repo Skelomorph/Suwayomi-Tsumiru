@@ -935,9 +935,12 @@ Future<void> _resolveReadDeletes(
           downloadProtectionWindow:
               read(localDownloadProtectionWindowProvider) ?? false,
           enqueueServerDownload: (ids) async {
-            await enqueueServerDownloadBatch(read, ids);
-            awaitingServerDownloads.add(mangaId);
-            await persistAwaitingServerDownloads(read);
+            final selected = await enqueueServerDownloadBatch(read, ids);
+            if (selected.isNotEmpty) {
+              awaitingServerDownloads.add(mangaId);
+              await persistAwaitingServerDownloads(read);
+            }
+            return selected;
           },
           withOwnership: read(
             backgroundDownloadControllerProvider,
@@ -1857,7 +1860,7 @@ Future<void> reconcileMangaCore({
   required OfflineDownloadCoordinator coordinator,
   required SafetyNetConfig nets,
   required int mangaId,
-  Future<void> Function(List<int> chapterIds)? enqueueServerDownload,
+  Future<Set<int>> Function(List<int> chapterIds)? enqueueServerDownload,
   Future<void> Function()? verifyPermission,
   Future<void> Function()? onPermissionDenied,
   bool Function()? isCurrent,
@@ -1961,7 +1964,7 @@ Future<void> reconcileMangaCore({
         ? null
         : (ids) async {
             try {
-              await enqueueServerDownload(ids.toList());
+              return await enqueueServerDownload(ids.toList());
             } catch (e) {
               final cause = e is OperationMessageException ? e.exception : e;
               if (isPermissionDenied(cause)) {
@@ -2097,13 +2100,20 @@ Future<void> _reconcileAccountManga(
         if (!current()) throw StateError('Authentication session changed');
         await verifyDownloadPermission(read);
         if (!current()) throw StateError('Authentication session changed');
-        await enqueueServerDownloadBatch(read, ids);
+        final selected = await enqueueServerDownloadBatch(
+          read,
+          ids,
+          allowOverBudget: userInitiated,
+        );
         if (!current()) throw StateError('Authentication session changed');
-        awaitingServerDownloads.add(mangaId);
-        offlineCatchUpActivity.changed();
-        await preferences.setStringList(awaitingKey, [
-          for (final id in awaitingServerDownloads) '$id',
-        ]);
+        if (selected.isNotEmpty) {
+          awaitingServerDownloads.add(mangaId);
+          offlineCatchUpActivity.changed();
+          await preferences.setStringList(awaitingKey, [
+            for (final id in awaitingServerDownloads) '$id',
+          ]);
+        }
+        return selected;
       },
       withOwnership: background.withOwnership,
       removeFromWorker: (id, gen) async {
@@ -2160,7 +2170,7 @@ OfflineReconciler _previewReconciler({
   now: DateTime.now(),
   onDownload: (_) async {},
   onEvict: (_) async {},
-  onServerDownload: serverDownloads ? (_) async {} : null,
+  onServerDownload: serverDownloads ? (_) async => const <int>{} : null,
   sessionProtected: sessionProtected,
   deleteWhileReadingSlots: deleteWhileReadingSlots,
   newlyReadChapterIds: newlyReadChapterIds,

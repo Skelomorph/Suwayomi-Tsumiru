@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
+import '../../manga_book/domain/downloads/downloads_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import 'offline_awaiting_server_downloads.dart';
 import 'offline_database.dart';
@@ -19,6 +20,8 @@ const kServerEnqueuePendingKey = 'mod_server_enqueue_pending_v1';
 const kServerEnqueueBudget = 12;
 const kServerEnqueuePerManga = 3;
 const kServerEnqueueTtlMs = 2 * 60 * 60 * 1000;
+// Grace for a fresh pending chapter to appear in the live server queue map.
+const kServerEnqueueQueueGraceMs = 90 * 1000;
 const kParkedSourceCacheTtlMs = 30 * 1000;
 
 int _parkedSourceCacheAtMs = 0;
@@ -109,8 +112,33 @@ Future<void> _writePending(SharedPreferences prefs, Map<int, int> pending) =>
 Future<int> serverEnqueuePendingCount(SharedPreferences prefs) async =>
     _readPending(prefs).length;
 
+/// Drops settled, errored, or long-absent pending obligations so they stop
+/// blocking new keep-rule work long before the TTL expires.
+@visibleForTesting
+Map<int, int> pruneServerEnqueuePending({
+  required Map<int, int> pending,
+  required int nowMs,
+  required Set<int> settledIds,
+  required Set<int> queuedChapterIds,
+  required Set<int> erroredChapterIds,
+  int ttlMs = kServerEnqueueTtlMs,
+  int graceMs = kServerEnqueueQueueGraceMs,
+}) {
+  final out = <int, int>{};
+  for (final entry in pending.entries) {
+    final age = nowMs - entry.value;
+    if (age > ttlMs) continue;
+    if (settledIds.contains(entry.key)) continue;
+    if (erroredChapterIds.contains(entry.key)) continue;
+    if (!queuedChapterIds.contains(entry.key) && age > graceMs) continue;
+    out[entry.key] = entry.value;
+  }
+  return out;
+}
+
 /// Picks next-up candidates (lowest chapter index first), capped per series and
-/// by remaining device budget. Exposed for tests.
+/// by remaining device budget. Exposed for tests. [allowOverBudget] keeps the
+/// per-series cap but still sends one batch when the rolling budget is full.
 @visibleForTesting
 List<int> chooseServerDownloadIds({
   required Iterable<int> candidates,
@@ -119,6 +147,7 @@ List<int> chooseServerDownloadIds({
   int budget = kServerEnqueueBudget,
   int perManga = kServerEnqueuePerManga,
   bool userInitiated = false,
+  bool allowOverBudget = false,
 }) {
   final sorted = candidates.toSet().toList()
     ..sort((a, b) {
@@ -129,8 +158,9 @@ List<int> chooseServerDownloadIds({
     });
   if (userInitiated) return sorted;
   final room = (budget - pendingCount).clamp(0, budget);
-  if (room <= 0) return const [];
-  return sorted.take(perManga).take(room).toList();
+  final allowed = room > 0 ? room : (allowOverBudget ? perManga : 0);
+  if (allowed <= 0) return const [];
+  return sorted.take(perManga).take(allowed).toList();
 }
 
 /// Enqueues up to [perManga] new chapters from [ids] while keeping at most
@@ -143,6 +173,7 @@ Future<Set<int>> enqueueServerDownloadBatch(
   OfflineRead read,
   Iterable<int> ids, {
   bool userInitiated = false,
+  bool allowOverBudget = false,
   int perManga = kServerEnqueuePerManga,
   int budget = kServerEnqueueBudget,
   int ttlMs = kServerEnqueueTtlMs,
@@ -151,12 +182,12 @@ Future<Set<int>> enqueueServerDownloadBatch(
   if (runtime == null) return {};
   final prefs = read(sharedPreferencesProvider);
   final now = DateTime.now().millisecondsSinceEpoch;
-  final pending = _readPending(prefs);
+  var pending = _readPending(prefs);
   pending.removeWhere((_, ts) => now - ts > ttlMs);
   final pendingIds = pending.keys.toList();
+  final settled = <int>{};
   if (pendingIds.isNotEmpty) {
     final rows = await runtime.db.chaptersByIds(pendingIds);
-    final settled = <int>{};
     for (final id in pendingIds) {
       final row = rows[id];
       if (row != null &&
@@ -165,10 +196,19 @@ Future<Set<int>> enqueueServerDownloadBatch(
         settled.add(id);
       }
     }
-    for (final id in settled) {
-      pending.remove(id);
-    }
   }
+  final queue = read(downloadsMapProvider);
+  pending = pruneServerEnqueuePending(
+    pending: pending,
+    nowMs: now,
+    settledIds: settled,
+    queuedChapterIds: queue.keys.toSet(),
+    erroredChapterIds: {
+      for (final entry in queue.entries)
+        if (entry.value.state == DownloadState.ERROR) entry.key,
+    },
+    ttlMs: ttlMs,
+  );
   var candidates = ids.where((id) => id > 0).toSet()..removeAll(pending.keys);
   if (candidates.isEmpty) return {};
   if (!userInitiated) {
@@ -207,6 +247,7 @@ Future<Set<int>> enqueueServerDownloadBatch(
     budget: budget,
     perManga: perManga,
     userInitiated: userInitiated,
+    allowOverBudget: allowOverBudget,
   );
   if (selected.isEmpty) return {};
   await read(

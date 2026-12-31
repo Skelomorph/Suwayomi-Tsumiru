@@ -253,8 +253,9 @@ Future<bool> migrateOfflineLocalState(
                     mangaId: id,
                     deleteWhileReadingSlots: deleteSlots,
                     enqueueServerDownload: (ids) async {
-                      if (!current()) return;
+                      if (!current()) return const <int>{};
                       await downloads.addChaptersBatchToDownloadQueue(ids);
+                      return ids.toSet();
                     },
                   );
                   return true;

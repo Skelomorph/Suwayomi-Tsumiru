@@ -619,7 +619,12 @@ Future<void> syncAndReconcileMangaSet(
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
   if (!current() || !downloadPermissionAllowed(container.read)) return;
-  await _syncAndReconcile(container, mangaIds, current);
+  await _syncAndReconcile(
+    container,
+    mangaIds,
+    current,
+    userInitiated: userInitiated,
+  );
   if (!current()) return;
   try {
     await writeCatchupWorkSpec(container.read);
@@ -634,8 +639,9 @@ Future<void> syncAndReconcileMangaSet(
 Future<bool> _syncAndReconcile(
   ProviderContainer container,
   Set<int> mangaIds,
-  bool Function() current,
-) async {
+  bool Function() current, {
+  bool userInitiated = false,
+}) async {
   var allSynced = true;
   for (final mangaId in mangaIds) {
     if (!current()) return false;
@@ -656,6 +662,7 @@ Future<bool> _syncAndReconcile(
         mangaId,
         current,
         newlyReadChapterIds: newlyRead,
+        userInitiated: userInitiated,
       )) {
         allSynced = false;
       }
@@ -674,6 +681,7 @@ Future<bool> _reconcileTracked(
   int mangaId,
   bool Function() current, {
   Set<int> newlyReadChapterIds = const {},
+  bool userInitiated = false,
 }) async {
   if (!current() || !downloadPermissionAllowed(container.read)) return false;
   final manager = container.read(offlineDownloadManagerProvider);
@@ -735,12 +743,17 @@ Future<bool> _reconcileTracked(
           enqueueServerDownload: (ids) async {
             if (!current()) throw StateError('Authentication session changed');
             try {
-              await enqueueServerDownloadBatch(container.read, ids);
+              final selected = await enqueueServerDownloadBatch(
+                container.read,
+                ids,
+                allowOverBudget: userInitiated,
+              );
               // Failed enqueues create no drain edge to retry an obligation.
               if (!current()) {
                 throw StateError('Authentication session changed');
               }
-              awaitingServerDownloads.add(mangaId);
+              if (selected.isNotEmpty) awaitingServerDownloads.add(mangaId);
+              return selected;
             } catch (_) {
               enqueueFailed = true;
               rethrow;

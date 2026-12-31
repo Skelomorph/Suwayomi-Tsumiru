@@ -50,8 +50,9 @@ class OfflineReconciler {
   /// Downloads the slots − 1 read-chapter window when enabled and slots >= 2.
   final bool downloadProtectionWindow;
 
-  /// Queues missing server copies; null skips them until the server downloads them independently.
-  final Future<void> Function(Set<int> chapterIds)? onServerDownload;
+  /// Queues missing server copies and returns the ids actually enqueued;
+  /// null skips them until the server downloads them independently.
+  final Future<Set<int>> Function(Set<int> chapterIds)? onServerDownload;
 
   /// Plans [mangaId] without writing, so a caller can skip the download lock
   /// when a locked reconcile would change nothing.
@@ -139,8 +140,15 @@ class OfflineReconciler {
       await onDownload(id);
     }
     if (onServerDownload != null && toServerDownload.isNotEmpty) {
-      await _askServerToFetch(mangaId, toServerDownload);
-      for (final id in toServerDownload) {
+      final enqueued = await _askServerToFetch(mangaId, toServerDownload);
+      if (enqueued.length < toServerDownload.length) {
+        recordDiagnostic(
+          '[${DateTime.now().toIso8601String()}] offline-reconcile: '
+          'server-fetch-deferred mangaId=$mangaId '
+          'wanted=${toServerDownload.length} enqueued=${enqueued.length}\n',
+        );
+      }
+      for (final id in enqueued) {
         await db.transaction(() async {
           final chapter = await db.chapterById(id);
           if (chapter?.downloadGeneration == byId[id]?.downloadGeneration) {
@@ -315,26 +323,35 @@ class OfflineReconciler {
     );
   }
 
-  // One invalid id rejects the server batch; retry individually and charge only chapter rejections.
-  Future<void> _askServerToFetch(int mangaId, Set<int> ids) async {
-    Future<bool> ask(Set<int> batch) async {
+  // One invalid id rejects the server batch; retry individually and return only the ids
+  // the callback actually enqueued, so a full budget never burns fetch attempts.
+  Future<Set<int>> _askServerToFetch(int mangaId, Set<int> ids) async {
+    Future<Set<int>?> ask(Set<int> batch) async {
       try {
-        await onServerDownload!(batch);
-        return true;
+        return await onServerDownload!(batch);
       } catch (e) {
         if (!_isChapterRejection(e)) rethrow;
-        return false;
+        return null;
       }
     }
 
-    if (await ask(ids)) return;
+    final first = await ask(ids);
+    if (first != null) return first;
+    final accepted = <int>{};
     for (final id in ids) {
-      if (ids.length > 1 && await ask({id})) continue;
+      if (ids.length > 1) {
+        final one = await ask({id});
+        if (one != null) {
+          accepted.addAll(one);
+          continue;
+        }
+      }
       recordDiagnostic(
         '[${DateTime.now().toIso8601String()}] offline-reconcile: '
         'server-rejected-fetch mangaId=$mangaId chapterId=$id\n',
       );
     }
+    return accepted;
   }
 }
 

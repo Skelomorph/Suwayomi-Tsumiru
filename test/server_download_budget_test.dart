@@ -54,6 +54,50 @@ void main() {
     );
   });
 
+  test('over-budget keep-rule batch still sends one per-series batch', () {
+    expect(
+      chooseServerDownloadIds(
+        candidates: [10, 11, 12, 13],
+        chapterIndex: {10: 1, 11: 2, 12: 3, 13: 4},
+        pendingCount: 13,
+        budget: 12,
+        perManga: 3,
+        allowOverBudget: true,
+      ),
+      [10, 11, 12],
+    );
+    expect(
+      chooseServerDownloadIds(
+        candidates: [10, 11, 12],
+        chapterIndex: {10: 1, 11: 2, 12: 3},
+        pendingCount: 12,
+        budget: 12,
+        perManga: 3,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('stale, errored, and expired pending entries stop blocking budget', () {
+    final now = 10 * 60 * 1000;
+    final pending = {
+      1: now - 1000, // fresh, not queued yet
+      2: now - 100000, // aged, absent from server queue
+      3: now - 1000, // errored on server
+      4: now - 1000, // still queued
+      5: now - 1000, // settled
+      6: now - 3 * 60 * 60 * 1000, // TTL expired
+    };
+    final pruned = pruneServerEnqueuePending(
+      pending: pending,
+      nowMs: now,
+      settledIds: {5},
+      queuedChapterIds: {4},
+      erroredChapterIds: {3},
+    );
+    expect(pruned.keys.toSet(), {1, 4});
+  });
+
   test('auto keep-rule enqueue skips chapters already in the server queue', () {
     final remaining = excludeQueuedServerDownloadCandidates(
       candidates: {1, 2, 3, 4},
