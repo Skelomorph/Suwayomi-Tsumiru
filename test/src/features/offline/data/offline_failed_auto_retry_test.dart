@@ -67,6 +67,10 @@ void main() {
     );
     await seed(3);
     await db.setChapterDeviceState(3, OfflineDeviceState.downloaded);
-    expect(await db.failedChaptersDue(DateTime(2030)), isEmpty);
+    // Only the failed chapter is due; a downloaded chapter is never returned.
+    expect(
+      (await db.failedChaptersDue(DateTime(2030))).map((c) => c.id),
+      [2],
+    );
   });
 }
