@@ -204,6 +204,13 @@ class AccountSessionStorage implements AuthSessionTransition {
             _ref.invalidate(mangaOfflineProgressProvider);
             _ref.invalidate(offlineChaptersForMangaProvider);
             _ref.invalidate(offlineSeriesProvider);
+            // Clear storage-derived provider errors while the runtime is null so
+            // a failed read during a storage-location switch is not cached.
+            _ref.invalidate(offlineDatabaseProvider);
+            _ref.invalidate(offlinePathsProvider);
+            _ref.invalidate(offlinePageStoreProvider);
+            _ref.invalidate(offlineRepositoryProvider);
+            _ref.invalidate(offlineEnabledProvider);
           },
           open: () async {
             if (!canOpen) return null;

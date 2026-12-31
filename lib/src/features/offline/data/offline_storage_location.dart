@@ -169,9 +169,31 @@ Future<void> switchOfflineStorageLocation(
             PaintingBinding.instance.imageCache.clear();
           },
         );
-        await container
-            .read(accountSessionStorageProvider)
-            .restore(ownedRoot: background.ownedStorageRoot);
+        Object? restoreError;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          try {
+            await container
+                .read(accountSessionStorageProvider)
+                .restore(ownedRoot: background.ownedStorageRoot);
+            restoreError = null;
+            if (container.read(offlineRuntimeStorageProvider) != null) break;
+          } catch (error) {
+            restoreError = error;
+          }
+          // Clear any provider that observed the temporary null runtime before retrying.
+          container.invalidate(offlineDatabaseProvider);
+          container.invalidate(offlinePathsProvider);
+          container.invalidate(offlinePageStoreProvider);
+          container.invalidate(offlineRepositoryProvider);
+          container.invalidate(offlineEnabledProvider);
+          await Future<void>.delayed(
+            Duration(milliseconds: 250 * (attempt + 1)),
+          );
+        }
+        if (container.read(offlineRuntimeStorageProvider) == null) {
+          throw restoreError ??
+              StateError('Offline storage did not reopen after switching location');
+        }
       } finally {
         if (detached) {
           background.finishCatalogClear();
@@ -182,6 +204,12 @@ Future<void> switchOfflineStorageLocation(
 
     await container.read(offlineDownloadsStalledProvider.notifier).set(null);
     container.read(offlineDownloadRestrictionProvider.notifier).set(null);
+    container.invalidate(offlineDatabaseProvider);
+    container.invalidate(offlinePathsProvider);
+    container.invalidate(offlinePageStoreProvider);
+    container.invalidate(offlineRepositoryProvider);
+    container.invalidate(offlineEnabledProvider);
+    container.invalidate(offlineActiveProvider);
     container.invalidate(offlineMediaStateProvider);
     container.invalidate(androidStorageVolumesProvider);
     container.invalidate(offlineUsageBytesProvider);
