@@ -32,6 +32,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
     required this.toast,
     required this.index,
     required this.downloadsCount,
+    this.chapterTotal,
     this.dragIndex,
     this.reorderable = true,
     this.selecting = false,
@@ -43,6 +44,7 @@ class DownloadProgressListTile extends HookConsumerWidget {
   final Toast? toast;
   final int index;
   final int downloadsCount;
+  final int? chapterTotal;
   final int? dragIndex;
   final bool reorderable;
   final bool selecting;
@@ -167,6 +169,12 @@ class DownloadProgressListTile extends HookConsumerWidget {
     );
     final colorScheme = context.theme.colorScheme;
     final sourceName = downloadUpdate.manga.source?.name?.trim();
+    final totalChapters = chapterTotal;
+    final downloadedChapters = downloadUpdate.manga.user.downloadCount;
+    final chapterProgress = totalChapters != null && totalChapters > 0
+        ? '${context.l10n.downloaded}: $downloadedChapters/$totalChapters '
+              '(${((downloadedChapters / totalChapters) * 100).round().clamp(0, 100)}%)'
+        : null;
     final isError = downloadUpdate.state == DownloadState.ERROR;
     final isDownloading = downloadUpdate.state == DownloadState.DOWNLOADING;
     final hasErrorMessage = (downloadUpdate.errorMessage?.trim().isNotEmpty ?? false);
@@ -348,6 +356,15 @@ class DownloadProgressListTile extends HookConsumerWidget {
                                 color: colorScheme.primary,
                               ),
                             ),
+                          if (chapterProgress != null)
+                            Text(
+                              chapterProgress,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           if (isDownloading)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
@@ -438,6 +455,13 @@ class DownloadProgressListTile extends HookConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: colorScheme.primary),
+                ),
+              if (chapterProgress != null)
+                Text(
+                  chapterProgress,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
                 ),
               Text(
                 _stateText(context, downloadUpdate, liveProgress),

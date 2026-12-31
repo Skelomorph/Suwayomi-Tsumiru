@@ -23,6 +23,8 @@ class ActiveServerDownload {
     required this.chapterName,
     required this.progress,
     this.sourceName,
+    this.downloadedChapters = 0,
+    this.totalChapters,
   });
 
   final int mangaId;
@@ -31,12 +33,15 @@ class ActiveServerDownload {
   final String chapterName;
   final double progress;
   final String? sourceName;
+  final int downloadedChapters;
+  final int? totalChapters;
 }
 
 /// Filters the already-loaded server queue map to chapters actually downloading.
 List<ActiveServerDownload> activeServerDownloads(
   Iterable<DownloadDto> downloads, [
   Map<int, double> progressByChapter = const {},
+  Map<int, int> chapterTotals = const {},
 ]) {
   final active =
       downloads.where((d) => d.state == DownloadState.DOWNLOADING).toList()
@@ -49,6 +54,8 @@ List<ActiveServerDownload> activeServerDownloads(
         seriesTitle: d.manga.title,
         chapterName: d.chapter.name,
         sourceName: d.manga.source?.name,
+        downloadedChapters: d.manga.user.downloadCount,
+        totalChapters: chapterTotals[d.manga.id],
         progress: (progressByChapter[d.chapter.id] ?? d.progress).clamp(
           0.0,
           1.0,
@@ -68,7 +75,11 @@ class ActiveServerDownloadsBody extends ConsumerWidget {
     // Summary polling only transfers active rows + total count (new server).
     final summary = ref.watch(activeServerQueueSummaryProvider);
     if (summary.hasValue) {
-      final entries = activeServerDownloads(summary.value!.active);
+      final entries = activeServerDownloads(
+        summary.value!.active,
+        const {},
+        summary.value!.activeChapterTotals,
+      );
       return _ActiveServerList(entries: entries);
     }
     if (summary.hasError) {
@@ -128,6 +139,8 @@ class _ActiveServerList extends StatelessWidget {
           seriesTitle: e.seriesTitle,
           chapterName: e.chapterName,
           sourceName: e.sourceName,
+          downloadedChapters: e.downloadedChapters,
+          totalChapters: e.totalChapters,
           progress: e.progress,
           onTap: () => MangaRoute(mangaId: e.mangaId).push(context),
         );
@@ -186,12 +199,16 @@ class _ActiveDownloadTile extends StatelessWidget {
     required this.chapterName,
     required this.progress,
     this.sourceName,
+    this.downloadedChapters = 0,
+    this.totalChapters,
     this.onTap,
   });
 
   final String seriesTitle;
   final String chapterName;
   final String? sourceName;
+  final int downloadedChapters;
+  final int? totalChapters;
   final double? progress;
   final VoidCallback? onTap;
 
@@ -201,6 +218,11 @@ class _ActiveDownloadTile extends StatelessWidget {
         ? 0
         : activeDownloadPercent(progress!);
     final source = sourceName?.trim();
+    final total = totalChapters;
+    final chapterProgress = total != null && total > 0
+        ? '${context.l10n.downloaded}: $downloadedChapters/$total '
+              '(${((downloadedChapters / total) * 100).round().clamp(0, 100)}%)'
+        : null;
     return ListTile(
       leading: const Icon(FluentIcons.arrow_download_24_regular),
       title: Text(seriesTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -217,6 +239,17 @@ class _ActiveDownloadTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.bodySmall?.copyWith(
                 color: context.theme.colorScheme.primary,
+              ),
+            ),
+          ],
+          if (chapterProgress != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              chapterProgress,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],

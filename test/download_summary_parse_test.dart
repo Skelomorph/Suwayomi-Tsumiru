@@ -42,23 +42,37 @@ void main() {
             'name': 'Chapter 5',
             'sourceOrder': 1,
             'pageCount': 20,
-            'user': {'isDownloaded': false},
+            'user': {'isDownloaded': false, '__typename': 'ChapterUserType'},
+            '__typename': 'ChapterType',
           },
           'manga': {
             'id': 7,
             'title': 'Superfish',
             'thumbnailUrl': null,
-            'user': {'downloadCount': 0, 'inLibrary': true},
-            'source': {'id': '6084907896154116083', 'name': 'MangaFire'},
+            'user': {
+              'downloadCount': 12,
+              'inLibrary': true,
+              '__typename': 'MangaUserType',
+            },
+            'chapters': {'totalCount': 113, '__typename': 'ChapterNodeList'},
+            'source': {
+              'id': '6084907896154116083',
+              'name': 'MangaFire',
+              '__typename': 'SourceType',
+            },
+            '__typename': 'MangaType',
           },
           'progress': 0.4,
           'state': 'DOWNLOADING',
           'tries': 0,
           'position': 0,
+          '__typename': 'DownloadType',
         },
       ],
     });
     expect(summary.active.single.manga.source?.name, 'MangaFire');
+    expect(summary.activeChapterTotals[7], 113);
+    expect(summary.active.single.manga.user.downloadCount, 12);
     expect(summary.totalCount, 297);
     expect(summary.pendingCount, 189);
     expect(summary.pausedSources.single.displayName, 'MangaFire');

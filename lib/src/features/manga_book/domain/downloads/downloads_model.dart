@@ -104,6 +104,7 @@ class DownloadQueueSummaryData {
     this.pendingCount = 0,
     this.pausedSources = const [],
     this.parkedSources = const [],
+    this.activeChapterTotals = const {},
   });
 
   final DownloaderState state;
@@ -112,4 +113,7 @@ class DownloadQueueSummaryData {
   final int pendingCount;
   final List<PausedSourceSummary> pausedSources;
   final List<ParkedSourceSummary> parkedSources;
+
+  /// Active manga id -> total chapter count, used for downloaded/total progress.
+  final Map<int, int> activeChapterTotals;
 }

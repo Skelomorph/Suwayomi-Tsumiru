@@ -85,6 +85,8 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final retrying = useState(false);
     final map = ref.watch(downloadsMapProvider);
     final summary = ref.watch(activeServerQueueSummaryProvider).value;
+    final activeChapterTotals =
+        summary?.activeChapterTotals ?? const <int, int>{};
     final pausedSources = summary?.pausedSources ?? const <PausedSourceSummary>[];
     final parkedSources = summary?.parkedSources ?? const <ParkedSourceSummary>[];
     final pausedById = {
@@ -274,6 +276,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
       index: downloadsChapterIds.indexOf(id),
       dragIndex: dragIndex,
       downloadsCount: downloadsChapterIds.length,
+      chapterTotal: activeChapterTotals[map[id]?.manga.id],
       reorderable: reorderable,
       selecting: selecting,
       selected: selection.value.contains(id),

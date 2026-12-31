@@ -26,12 +26,23 @@ part 'downloads_repository.g.dart';
 DownloadQueueSummaryData parseDownloadQueueSummary(Map<String, dynamic> map) {
   final activeRaw = map['active'];
   final active = <DownloadDto>[];
+  final activeChapterTotals = <int, int>{};
   if (activeRaw is List) {
     for (final item in activeRaw) {
       if (item is Map) {
-        active.add(
-          Fragment$DownloadDto.fromJson(Map<String, dynamic>.from(item)),
-        );
+        final itemMap = Map<String, dynamic>.from(item);
+        final download = Fragment$DownloadDto.fromJson(itemMap);
+        active.add(download);
+        final manga = itemMap['manga'];
+        if (manga is Map) {
+          final chapters = manga['chapters'];
+          final total = chapters is Map
+              ? (chapters['totalCount'] as num?)?.toInt()
+              : null;
+          if (total != null && total > 0) {
+            activeChapterTotals[download.manga.id] = total;
+          }
+        }
       }
     }
   }
@@ -83,6 +94,7 @@ DownloadQueueSummaryData parseDownloadQueueSummary(Map<String, dynamic> map) {
     pendingCount: (map['pendingCount'] as num?)?.toInt() ?? 0,
     pausedSources: paused,
     parkedSources: parked,
+    activeChapterTotals: activeChapterTotals,
   );
 }
 
@@ -242,6 +254,7 @@ class DownloadsRepository {
             title
             thumbnailUrl
             user { downloadCount inLibrary __typename }
+            chapters { totalCount __typename }
             source { id name __typename }
             __typename
           }
@@ -289,6 +302,7 @@ class DownloadsRepository {
             title
             thumbnailUrl
             user { downloadCount inLibrary __typename }
+            chapters { totalCount __typename }
             source { id name __typename }
             __typename
           }

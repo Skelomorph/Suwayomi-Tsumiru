@@ -25,6 +25,7 @@ DownloadDto _download({
   required double progress,
   required int position,
   String? sourceName,
+  int downloadCount = 0,
 }) => Fragment$DownloadDto(
   chapter: Fragment$DownloadDto$chapter(
     id: chapterId,
@@ -39,7 +40,10 @@ DownloadDto _download({
     source: sourceName == null
         ? null
         : Fragment$DownloadDto$manga$source(id: '42', name: sourceName),
-    user: Fragment$DownloadDto$manga$user(downloadCount: 0, inLibrary: true),
+    user: Fragment$DownloadDto$manga$user(
+      downloadCount: downloadCount,
+      inLibrary: true,
+    ),
   ),
   progress: progress,
   state: state,
@@ -157,6 +161,7 @@ void main() {
             DownloadQueueSummaryData(
               state: DownloaderState.STARTED,
               totalCount: 2,
+              activeChapterTotals: const {20: 113},
               active: [
                 _download(
                   state: DownloadState.DOWNLOADING,
@@ -165,6 +170,7 @@ void main() {
                   mangaId: 20,
                   mangaTitle: 'Superfish',
                   sourceName: 'MangaFire',
+                  downloadCount: 12,
                   progress: 0.5,
                   position: 1,
                 ),
@@ -186,6 +192,7 @@ void main() {
     expect(find.text('Superfish'), findsOneWidget);
     expect(find.text('Episode 2 (ch. 2)'), findsOneWidget);
     expect(find.text('Source: MangaFire'), findsOneWidget);
+    expect(find.text('Downloaded: 12/113 (11%)'), findsOneWidget);
     expect(find.text('50%'), findsOneWidget);
     expect(find.text('Episode 1 (ch. 1)'), findsNothing);
   });
