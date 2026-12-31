@@ -19,6 +19,7 @@ import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../settings/presentation/server/widget/client/server_port_tile/server_port_tile.dart';
 import '../../settings/presentation/server/widget/client/server_url_tile/server_url_tile.dart';
+import '../../settings/presentation/server/widget/credential_popup/credentials_popup.dart';
 import 'offline_awaiting_server_downloads.dart';
 
 const kArchiveConfirmPendingKey = 'mod_archive_confirm_pending_v1';
