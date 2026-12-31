@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Contributors to the Suwayomi project
+﻿// Copyright (c) 2022 Contributors to the Suwayomi project
 //
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -242,7 +242,7 @@ class DownloadsRepository {
             title
             thumbnailUrl
             user { downloadCount inLibrary __typename }
-            source { id __typename }
+            source { id name __typename }
             __typename
           }
           progress
@@ -289,7 +289,7 @@ class DownloadsRepository {
             title
             thumbnailUrl
             user { downloadCount inLibrary __typename }
-            source { id __typename }
+            source { id name __typename }
             __typename
           }
           progress

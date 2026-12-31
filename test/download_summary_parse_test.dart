@@ -35,8 +35,30 @@ void main() {
           'untilMs': '1798690545000',
         },
       ],
-      'active': <dynamic>[],
+      'active': [
+        {
+          'chapter': {
+            'id': 5,
+            'name': 'Chapter 5',
+            'sourceOrder': 1,
+            'pageCount': 20,
+            'user': {'isDownloaded': false},
+          },
+          'manga': {
+            'id': 7,
+            'title': 'Superfish',
+            'thumbnailUrl': null,
+            'user': {'downloadCount': 0, 'inLibrary': true},
+            'source': {'id': '6084907896154116083', 'name': 'MangaFire'},
+          },
+          'progress': 0.4,
+          'state': 'DOWNLOADING',
+          'tries': 0,
+          'position': 0,
+        },
+      ],
     });
+    expect(summary.active.single.manga.source?.name, 'MangaFire');
     expect(summary.totalCount, 297);
     expect(summary.pendingCount, 189);
     expect(summary.pausedSources.single.displayName, 'MangaFire');
