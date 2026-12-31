@@ -60,7 +60,11 @@ void main() {
       final fetchProvider = Provider((ref) {
         final current = watchAuthSession(ref);
         return () =>
-            fetchOfflinePageBytes(ref, '/page', isCurrentSession: current);
+            fetchOfflinePageBytes(
+              ref.container.read,
+              '/page',
+              isCurrentSession: current,
+            );
       });
       await container.read(authCredentialsStoreProvider.future);
       final oldFetch = container.read(fetchProvider);
