@@ -121,6 +121,7 @@ Map<int, int> pruneServerEnqueuePending({
   required Set<int> settledIds,
   required Set<int> queuedChapterIds,
   required Set<int> erroredChapterIds,
+  Set<int> blockedChapterIds = const {},
   int ttlMs = kServerEnqueueTtlMs,
   int graceMs = kServerEnqueueQueueGraceMs,
 }) {
@@ -130,6 +131,9 @@ Map<int, int> pruneServerEnqueuePending({
     if (age > ttlMs) continue;
     if (settledIds.contains(entry.key)) continue;
     if (erroredChapterIds.contains(entry.key)) continue;
+    // Parked/paused/throttled queue rows stay in the server queue but must not
+    // occupy the rolling enqueue budget and starve healthy sources.
+    if (blockedChapterIds.contains(entry.key)) continue;
     if (!queuedChapterIds.contains(entry.key) && age > graceMs) continue;
     out[entry.key] = entry.value;
   }
@@ -182,6 +186,15 @@ Future<Set<int>> enqueueServerDownloadBatch(
   if (runtime == null) return {};
   final prefs = read(sharedPreferencesProvider);
   final now = DateTime.now().millisecondsSinceEpoch;
+  final queue = read(downloadsMapProvider);
+  final parkedSourceIds = await _parkedSourceIds(read);
+  final blockedQueuedIds = {
+    for (final entry in queue.entries)
+      if ((entry.value.errorCode?.isNotEmpty ?? false) ||
+          (entry.value.manga.source?.id != null &&
+              parkedSourceIds.contains(entry.value.manga.source!.id)))
+        entry.key,
+  };
   var pending = _readPending(prefs);
   pending.removeWhere((_, ts) => now - ts > ttlMs);
   final pendingIds = pending.keys.toList();
@@ -197,7 +210,6 @@ Future<Set<int>> enqueueServerDownloadBatch(
       }
     }
   }
-  final queue = read(downloadsMapProvider);
   pending = pruneServerEnqueuePending(
     pending: pending,
     nowMs: now,
@@ -207,6 +219,7 @@ Future<Set<int>> enqueueServerDownloadBatch(
       for (final entry in queue.entries)
         if (entry.value.state == DownloadState.ERROR) entry.key,
     },
+    blockedChapterIds: blockedQueuedIds,
     ttlMs: ttlMs,
   );
   var candidates = ids.where((id) => id > 0).toSet()..removeAll(pending.keys);
@@ -214,13 +227,12 @@ Future<Set<int>> enqueueServerDownloadBatch(
   if (!userInitiated) {
     candidates = excludeQueuedServerDownloadCandidates(
       candidates: candidates,
-      queuedChapterIds: read(downloadsMapProvider).keys,
+      queuedChapterIds: queue.keys,
     );
     if (candidates.isEmpty) return {};
   }
   final rows = await runtime.db.chaptersByIds(candidates.toList());
   if (!userInitiated) {
-    final parkedSourceIds = await _parkedSourceIds(read);
     if (parkedSourceIds.isNotEmpty) {
       final mangaIds = {for (final row in rows.values) row.mangaId}.toList();
       final mangas = await runtime.db.mangasByIds(mangaIds);

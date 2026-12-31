@@ -44,6 +44,29 @@ void main() {
   );
 
   test(
+    'backfill rotates stale keep-rule series when more stale series than batch size',
+    () {
+      final keepRule = [for (var i = 1; i <= 30; i++) i];
+      final stale = {for (var i = 1; i <= 30; i++) i};
+      var cursor = 0;
+      final seen = <int>{};
+      for (var pass = 0; pass < 3; pass++) {
+        final batch = selectKeepRuleBackfill(
+          keepRuleManga: keepRule,
+          alreadyTouched: const {},
+          staleManga: stale,
+          cursor: cursor,
+          batchSize: 10,
+        );
+        expect(batch.ids, hasLength(10));
+        seen.addAll(batch.ids);
+        cursor = batch.nextCursor;
+      }
+      expect(seen, hasLength(30), reason: 'every stale series must be reached');
+    },
+  );
+
+  test(
     'backfill prioritizes stale keep-rule series then rotates through untouched series',
     () {
       final first = selectKeepRuleBackfill(

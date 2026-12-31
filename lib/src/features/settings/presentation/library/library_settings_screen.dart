@@ -238,7 +238,7 @@ class LibrarySettingsScreen extends ConsumerWidget {
                                     ? null
                                     : (value) =>
                                           onAutomaticUpdateIntervalUpdate(
-                                            value ? 12 : 0,
+                                            value ? 4 : 0,
                                           ),
                               ),
                               onTap: !canManage
@@ -247,7 +247,7 @@ class LibrarySettingsScreen extends ConsumerWidget {
                                       librarySettingsDto
                                           .globalUpdateInterval
                                           .isZero,
-                                      () => onAutomaticUpdateIntervalUpdate(12),
+                                      () => onAutomaticUpdateIntervalUpdate(4),
                                     ),
                               type: SettingsPropType.numberPicker(
                                 min: 1,

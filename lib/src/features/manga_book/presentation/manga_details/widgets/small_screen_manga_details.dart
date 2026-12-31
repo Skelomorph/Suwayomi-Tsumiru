@@ -158,7 +158,7 @@ class SmallScreenMangaDetails extends ConsumerWidget {
                             key: ValueKey('${entry.chapter.id}'),
                             manga: manga,
                             chapter: entry.chapter,
-                            updateData: () => onRefresh(false),
+                            updateData: () => onListRefresh(false),
                             isSelected: selectedChapters.value.containsKey(
                               entry.chapter.id,
                             ),

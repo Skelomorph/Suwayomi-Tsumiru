@@ -55,22 +55,45 @@ const _keepRuleBackfillBatchSize = 10;
   }
   final normalized = cursor % sorted.length;
   final selected = <int>{};
-  for (final id in sorted) {
-    if (selected.length >= batchSize) break;
-    if (!alreadyTouched.contains(id) && staleManga.contains(id)) {
+  var nextCursor = normalized;
+  var idx = normalized;
+
+  // First pass: stale, untouched series in cursor order so large libraries rotate
+  // instead of always reprocessing the same lowest IDs.
+  var scanned = 0;
+  while (scanned < sorted.length && selected.length < batchSize) {
+    final id = sorted[idx];
+    if (!alreadyTouched.contains(id) &&
+        staleManga.contains(id) &&
+        !selected.contains(id)) {
       selected.add(id);
     }
+    idx = (idx + 1) % sorted.length;
+    scanned++;
+    if (selected.length >= batchSize) {
+      nextCursor = idx;
+      break;
+    }
   }
-  var nextCursor = normalized;
+  // Fill remaining slots with any untouched series, continuing from the cursor.
   if (selected.length < batchSize) {
-    var scanned = 0;
-    while (scanned < sorted.length && selected.length < batchSize) {
-      final id = sorted[nextCursor];
-      nextCursor = (nextCursor + 1) % sorted.length;
-      scanned++;
+    final fallbackStart = normalized;
+    var fallbackIdx = fallbackStart;
+    var fallbackScanned = 0;
+    while (fallbackScanned < sorted.length && selected.length < batchSize) {
+      final id = sorted[fallbackIdx];
       if (!alreadyTouched.contains(id) && !selected.contains(id)) {
         selected.add(id);
       }
+      fallbackIdx = (fallbackIdx + 1) % sorted.length;
+      fallbackScanned++;
+      if (selected.length >= batchSize) {
+        nextCursor = fallbackIdx;
+        break;
+      }
+    }
+    if (selected.length < batchSize) {
+      nextCursor = fallbackIdx % sorted.length;
     }
   }
   return (ids: selected, nextCursor: nextCursor);

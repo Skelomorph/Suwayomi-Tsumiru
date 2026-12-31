@@ -87,7 +87,7 @@ android {
         // Side-by-side mod build next to the stock app: io.github.aaronbamblett.tsumiru.mod
         if (project.hasProperty('sideBySide')) {
             applicationIdSuffix ".mod"
-            manifestPlaceholders += [appLabel: "Tsumiru Mod Side"]
+            manifestPlaceholders += [appLabel: "Tsumiru Mod"]
         }
     }
 

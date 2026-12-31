@@ -78,7 +78,7 @@ void main() {
     );
   });
 
-  test('stale, errored, and expired pending entries stop blocking budget', () {
+  test('stale, errored, expired, and parked/throttled pending entries stop blocking budget', () {
     final now = 10 * 60 * 1000;
     final pending = {
       1: now - 1000, // fresh, not queued yet
@@ -87,13 +87,15 @@ void main() {
       4: now - 1000, // still queued
       5: now - 1000, // settled
       6: now - 3 * 60 * 60 * 1000, // TTL expired
+      7: now - 1000, // queued but source parked/throttled
     };
     final pruned = pruneServerEnqueuePending(
       pending: pending,
       nowMs: now,
       settledIds: {5},
-      queuedChapterIds: {4},
+      queuedChapterIds: {4, 7},
       erroredChapterIds: {3},
+      blockedChapterIds: {7},
     );
     expect(pruned.keys.toSet(), {1, 4});
   });
