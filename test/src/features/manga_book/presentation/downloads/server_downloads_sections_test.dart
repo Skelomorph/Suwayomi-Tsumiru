@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Contributors to the Suwayomi project
+﻿// Copyright (c) 2026 Contributors to the Suwayomi project
 //
 // LOCAL MOD: Server tab keeps active downloads visible and collapses queued
 // chapters by default, with per-source collapsible groups.
@@ -46,7 +46,7 @@ DownloadDto _download({
     user: Fragment$DownloadDto$manga$user(downloadCount: 0, inLibrary: true),
     source: sourceId == null
         ? null
-        : Fragment$DownloadDto$manga$source(id: sourceId),
+        : Fragment$DownloadDto$manga$source(id: sourceId, name: 'MangaFire'),
   ),
   progress: progress,
   state: state,
