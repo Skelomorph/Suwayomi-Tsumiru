@@ -79,12 +79,14 @@ jobs:
           keyPassword=${{ secrets.MOD_KEY_PASSWORD }}
           EOF
 
-      - name: Build APK
+      - name: Build APKs
         if: steps.changes.outputs.changed == 'true'
         run: |
-          flutter build apk --release --android-project-arg=sideBySide=1
+          flutter build apk --release
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sameid.apk
+          flutter build apk --release --android-project-arg=sideBySide=1
+          cp build/app/outputs/flutter-apk/app-release.apk dist/tsumiru-mod-sidebyside.apk
 
       - name: Publish nightly pre-release
         if: steps.changes.outputs.changed == 'true'
@@ -103,7 +105,7 @@ jobs:
           - Commit: \`${GITHUB_SHA}\`
           - Branch: \`${GITHUB_REF_NAME}\`
           - Built: $(date -u +%FT%TZ)
-          - Artifacts: Android signed APK (Side variant: Tsumiru Mod, package .mod). iOS IPA is built separately on the macOS VM.
+          - Artifacts: Android signed APKs (same-ID + Side; Side label Tsumiru Mod). iOS IPAs are built separately on the macOS VM.
           EOF
           {
             echo
@@ -120,10 +122,10 @@ jobs:
             fi
           } >> "$NOTES"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/tsumiru-mod.apk \
+            gh release upload "$TAG" dist/tsumiru-mod-sameid.apk dist/tsumiru-mod-sidebyside.apk \
               --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/tsumiru-mod.apk \
+            gh release create "$TAG" dist/tsumiru-mod-sameid.apk dist/tsumiru-mod-sidebyside.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "Nightly Test Build $(date -u +%F)" \
