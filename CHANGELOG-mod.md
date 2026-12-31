@@ -23,6 +23,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 
 ### Bug Fixes
 - **Keep-rule changes blocked by full server-fetch budget:** setting a keep rule (or applying a pulled rule change) now sends its first per-series batch even when the rolling pending budget is exhausted, instead of silently selecting zero chapters. Stale/errored/absent pending obligations are pruned against the live server queue after a short grace instead of blocking new work for the 2-hour TTL, and the reconciler only charges server-fetch attempts for chapters actually enqueued.
+- **Side-by-side app label:** the side-by-side variant (`.mod` package/bundle ID) is now labeled **Tsumiru Mod Side** on Android and iOS, distinguishing it from the same-ID **Tsumiru Mod** app while keeping existing installs/data intact.
 
 ## 1.8.0-mod.4.2 - 2026-12-30
 

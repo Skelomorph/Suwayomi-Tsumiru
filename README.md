@@ -57,8 +57,8 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 - **Force clear download locks** (Settings → Advanced) without deleting anything.
 - **Local Backup & Restore** with device-named `.tsumiru.zip` files and WebDAV upload.
 - **Fork update channel**: in-app update checks point to `Skelomorph/Suwayomi-Tsumiru`.
-- **Android build variants**: same package ID (`io.github.aaronbamblett.tsumiru`) or side-by-side (`io.github.aaronbamblett.tsumiru.mod`).
-- **iOS build variants**: unsigned IPAs for same bundle ID (`com.suwayomi.tachideskSorayomi`) or side-by-side (`com.suwayomi.tachideskSorayomi.mod`), both labeled **Tsumiru Mod**.
+- **Android build variants**: same package ID (`io.github.aaronbamblett.tsumiru`, labeled **Tsumiru Mod**) or side-by-side (`io.github.aaronbamblett.tsumiru.mod`, labeled **Tsumiru Mod Side**).
+- **iOS build variants**: unsigned IPAs for same bundle ID (`com.suwayomi.tachideskSorayomi`, labeled **Tsumiru Mod**) or side-by-side (`com.suwayomi.tachideskSorayomi.mod`, labeled **Tsumiru Mod Side**).
 
 ### Install Tsumiru Mod
 
@@ -72,7 +72,7 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 1. Download one of the unsigned IPAs from the fork's [Releases](https://github.com/Skelomorph/Suwayomi-Tsumiru/releases/latest):
    - `tsumiru-mod-unsigned-sidebyside.ipa` (`com.suwayomi.tachideskSorayomi.mod`) — recommended; installs alongside the stock Tsumiru app.
    - `tsumiru-mod-unsigned-sameid.ipa` (`com.suwayomi.tachideskSorayomi`) — uses the stock bundle ID; it cannot coexist with the App Store Tsumiru app, so back up and uninstall the stock app first.
-2. Sign and install it with SideStore or AltStore (or TrollStore where supported). The app is labeled **Tsumiru Mod**.
+2. Sign and install it with SideStore or AltStore (or TrollStore where supported). The side-by-side app is labeled **Tsumiru Mod Side**; the same-ID app is labeled **Tsumiru Mod**.
 
 **Server**
 1. Run a Suwayomi server; for the paired server-side features and fixes use the [Suwayomi Server Mod fork](https://github.com/Skelomorph/Suwayomi-Server). Quick Docker install:
@@ -106,6 +106,8 @@ flutter build ios --release --no-codesign
 # package build/ios/iphoneos/Runner.app as Payload/Runner.app in Payload/Runner.app -> tsumiru-mod-unsigned-sameid.ipa
 FLUTTER_XCODE_PRODUCT_BUNDLE_IDENTIFIER=com.suwayomi.tachideskSorayomi.mod \
   flutter build ios --release --no-codesign
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Tsumiru Mod Side'" build/ios/iphoneos/Runner.app/Info.plist
+/usr/libexec/PlistBuddy -c "Set :CFBundleName 'Tsumiru Mod Side'" build/ios/iphoneos/Runner.app/Info.plist
 # package again -> tsumiru-mod-unsigned-sidebyside.ipa
 ```
 The generated router/l10n files are gitignored, so `build_runner` must run once after cloning (or after changing routes/providers). The mod targets Flutter 3.50.4 and Android minSdk 24 / iOS 15.0. Android signing is configured via `android/key.properties` (see `CONTRIBUTING.md`); use the CI workflow for production-signed release APKs. iOS builds require Xcode with the iOS platform installed; the AppCompat theme and `USE_BIOMETRIC` permission support BiometricPrompt. Full release steps are in [RELEASING.md](RELEASING.md) and changes are listed in [CHANGELOG-mod.md](CHANGELOG-mod.md).

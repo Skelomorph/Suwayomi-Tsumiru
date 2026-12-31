@@ -78,6 +78,8 @@ jobs:
         run: flutter build ios --release --no-codesign
       - name: Package side-by-side IPA
         run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Tsumiru Mod Side'" build/ios/iphoneos/Runner.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName 'Tsumiru Mod Side'" build/ios/iphoneos/Runner.app/Info.plist
           mkdir -p dist/ipa-sidebyside/Payload
           cp -R build/ios/iphoneos/Runner.app dist/ipa-sidebyside/Payload/
           cd dist/ipa-sidebyside && zip -qry ../tsumiru-mod-unsigned-sidebyside.ipa Payload
