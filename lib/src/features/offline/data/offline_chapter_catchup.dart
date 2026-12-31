@@ -18,6 +18,7 @@ import '../../auth/data/auth_credentials_store.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/data/updates/updates_repository.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
+import '../../settings/data/mod_diagnostics.dart';
 import '../../settings/presentation/downloads/data/delete_chapters_settings_repository.dart';
 import 'background/background_download_controller_shim.dart';
 import 'background/background_download_lock.dart';
@@ -612,21 +613,55 @@ Future<void> syncAndReconcileMangaSet(
   ProviderContainer container,
   Set<int> mangaIds, {
   bool userInitiated = false,
+  bool remoteTrace = false,
 }) async {
   if (mangaIds.isEmpty) return;
-  if (!container.read(offlineActiveProvider)) return;
+  void trace(String event, {int? mangaId, String detail = ''}) {
+    if (!remoteTrace) return;
+    traceModDiagnostic(
+      container,
+      event: event,
+      mangaId: mangaId,
+      detail: detail,
+    );
+  }
+
+  final active = container.read(offlineActiveProvider);
+  final permitted = downloadPermissionAllowed(container.read);
+  trace(
+    'kr/sync-start',
+    detail:
+        'ids=${mangaIds.length} user=${userInitiated ? 1 : 0} active=$active perm=$permitted',
+  );
+  if (!active) {
+    trace('kr/sync-return', detail: 'reason=offline-inactive');
+    return;
+  }
   final current = container
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
-  if (!current() || !downloadPermissionAllowed(container.read)) return;
-  await _syncAndReconcile(container, mangaIds, current);
+  if (!current() || !permitted) {
+    trace(
+      'kr/sync-return',
+      detail: 'reason=session-or-permission current=${current()} perm=$permitted',
+    );
+    return;
+  }
+  await _syncAndReconcile(
+    container,
+    mangaIds,
+    current,
+    remoteTrace: remoteTrace,
+  );
   if (!current()) return;
   try {
     await writeCatchupWorkSpec(container.read);
   } catch (e) {
     logger.w('Offline: work spec after bulk keep-rule change failed: $e');
+    trace('kr/spec-error', detail: '$e');
   }
   if (!current()) return;
+  trace('kr/download-start', detail: 'user=${userInitiated ? 1 : 0}');
   await container.read(downloadStarterProvider)(userInitiated: userInitiated);
 }
 
@@ -634,8 +669,19 @@ Future<void> syncAndReconcileMangaSet(
 Future<bool> _syncAndReconcile(
   ProviderContainer container,
   Set<int> mangaIds,
-  bool Function() current,
-) async {
+  bool Function() current, {
+  bool remoteTrace = false,
+}) async {
+  void trace(String event, {int? mangaId, String detail = ''}) {
+    if (!remoteTrace) return;
+    traceModDiagnostic(
+      container,
+      event: event,
+      mangaId: mangaId,
+      detail: detail,
+    );
+  }
+
   var allSynced = true;
   for (final mangaId in mangaIds) {
     if (!current()) return false;
@@ -645,24 +691,44 @@ Future<bool> _syncAndReconcile(
           .read(mangaBookRepositoryProvider)
           .getStoredChapterList(mangaId);
       if (!current()) return false;
+      trace(
+        'kr/chapters',
+        mangaId: mangaId,
+        detail: 'count=${chapters?.length} sync=${sync != null}',
+      );
       if (chapters == null || sync == null) {
         allSynced = false;
+        trace(
+          'kr/skip',
+          mangaId: mangaId,
+          detail: 'reason=no-chapters-or-sync',
+        );
         continue;
       }
       final newlyRead = await sync.syncChapters(chapters);
       if (!current()) return false;
+      trace('kr/synced', mangaId: mangaId, detail: 'newlyRead=${newlyRead.length}');
       if (!await _reconcileTracked(
         container,
         mangaId,
         current,
         newlyReadChapterIds: newlyRead,
+        remoteTrace: remoteTrace,
       )) {
         allSynced = false;
+        trace('kr/reconcile-false', mangaId: mangaId);
+      } else {
+        trace('kr/reconcile-true', mangaId: mangaId);
       }
     } catch (e) {
       // Never evict against a chapter list whose fetch failed.
       allSynced = false;
       logger.w('Offline: catch-up skipped manga $mangaId: $e');
+      trace(
+        'kr/error',
+        mangaId: mangaId,
+        detail: '${e.runtimeType}: $e',
+      );
     }
   }
   return allSynced;
@@ -674,14 +740,30 @@ Future<bool> _reconcileTracked(
   int mangaId,
   bool Function() current, {
   Set<int> newlyReadChapterIds = const {},
+  bool remoteTrace = false,
 }) async {
+  void trace(String event, {String detail = ''}) {
+    if (!remoteTrace) return;
+    traceModDiagnostic(
+      container,
+      event: event,
+      mangaId: mangaId,
+      detail: detail,
+    );
+  }
+
   if (!current() || !downloadPermissionAllowed(container.read)) return false;
   final manager = container.read(offlineDownloadManagerProvider);
   final coordinator = container.read(offlineDownloadCoordinatorProvider);
-  if (manager == null || coordinator == null) return false;
+  if (manager == null || coordinator == null) {
+    trace('rec/null', detail: 'manager=${manager != null} coord=${coordinator != null}');
+    return false;
+  }
   final watch = Stopwatch()..start();
   // Worker obligations can change the chapter states the plan reads.
-  if (await adoptWorkerObligations(container.read)) {
+  final adopted = await adoptWorkerObligations(container.read);
+  trace('rec/adopted', detail: 'obligations=$adopted');
+  if (adopted) {
     if (!current()) return false;
     // The plan only decides whether to wait for the lock; the locked
     // reconcile reads the settings and protections again.
@@ -698,6 +780,10 @@ Future<bool> _reconcileTracked(
       downloadProtectionWindow:
           container.read(localDownloadProtectionWindowProvider) ?? false,
     );
+    trace(
+      'rec/preview',
+      detail: 'effective=${preview.effective} pending=${preview.pending}',
+    );
     if (!preview.effective) {
       logReconcileTiming(
         'skip mangaId=$mangaId from=catch-up '
@@ -707,6 +793,7 @@ Future<bool> _reconcileTracked(
     }
   }
   final planMs = watch.elapsedMilliseconds;
+  trace('rec/own-start', detail: 'planMs=$planMs');
   final reconciled = await container
       .read(backgroundDownloadControllerProvider)
       .withOwnership(() async {
@@ -734,14 +821,30 @@ Future<bool> _reconcileTracked(
               container.read(localDownloadProtectionWindowProvider) ?? false,
           enqueueServerDownload: (ids) async {
             if (!current()) throw StateError('Authentication session changed');
+            final pending = await serverEnqueuePendingCount(
+              container.read(sharedPreferencesProvider),
+            );
+            trace(
+              'enq/start',
+              detail: 'requested=${ids.length} pending=$pending',
+            );
             try {
-              await enqueueServerDownloadBatch(container.read, ids);
+              final selected = await enqueueServerDownloadBatch(
+                container.read,
+                ids,
+              );
+              trace(
+                'enq/selected',
+                detail:
+                    'selected=${selected.length} ids=${selected.take(6).join(',')}',
+              );
               // Failed enqueues create no drain edge to retry an obligation.
               if (!current()) {
                 throw StateError('Authentication session changed');
               }
               awaitingServerDownloads.add(mangaId);
-            } catch (_) {
+            } catch (e) {
+              trace('enq/error', detail: '${e.runtimeType}: $e');
               enqueueFailed = true;
               rethrow;
             }
@@ -762,5 +865,6 @@ Future<bool> _reconcileTracked(
     'locked mangaId=$mangaId from=catch-up planMs=$planMs '
     'totalMs=${watch.elapsedMilliseconds}',
   );
+  trace('rec/done', detail: 'reconciled=$reconciled');
   return reconciled;
 }
