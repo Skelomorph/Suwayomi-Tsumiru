@@ -201,6 +201,7 @@ class CatchupLedger {
     this.queuedServerRetries = const {},
     this.queuedDownloadRetries = const {},
     this.backfilledMangaIds = const {},
+    this.idleServerFetchRuns = 0,
   });
 
   final NewChapterWatermark cursor;
@@ -223,9 +224,12 @@ class CatchupLedger {
   /// Manga with a completed full-list pass; pre-existing backlog is absent from the feed cursor.
   final Set<int> backfilledMangaIds;
 
-  bool get hasActionableServerFetch => pendingServerFetch.keys.any(
-    (id) => (serverFetchRetries[id] ?? 0) < catchupMaxChapterAttempts,
-  );
+  /// Consecutive runs that ended with a server fetch pending and downloaded nothing.
+  final int idleServerFetchRuns;
+
+  bool get hasActionableServerFetch =>
+      pendingServerFetch.isNotEmpty &&
+      idleServerFetchRuns < catchupMaxChapterAttempts;
 
   CatchupLedger copyWith({
     NewChapterWatermark? cursor,
@@ -237,6 +241,7 @@ class CatchupLedger {
     Map<String, int>? queuedServerRetries,
     Map<String, int>? queuedDownloadRetries,
     Set<int>? backfilledMangaIds,
+    int? idleServerFetchRuns,
   }) => CatchupLedger(
     cursor: cursor ?? this.cursor,
     chapterGenerations: chapterGenerations ?? this.chapterGenerations,
@@ -247,6 +252,7 @@ class CatchupLedger {
     queuedServerRetries: queuedServerRetries ?? this.queuedServerRetries,
     queuedDownloadRetries: queuedDownloadRetries ?? this.queuedDownloadRetries,
     backfilledMangaIds: backfilledMangaIds ?? this.backfilledMangaIds,
+    idleServerFetchRuns: idleServerFetchRuns ?? this.idleServerFetchRuns,
   );
 
   Map<String, Object?> toJson() => {
@@ -259,6 +265,7 @@ class CatchupLedger {
     'queuedServerRetries': queuedServerRetries,
     'queuedDownloadRetries': queuedDownloadRetries,
     'backfilledMangaIds': backfilledMangaIds.toList(),
+    'idleServerFetchRuns': idleServerFetchRuns,
   };
 
   factory CatchupLedger.fromJson(Map<String, Object?> j) => CatchupLedger(
@@ -282,6 +289,7 @@ class CatchupLedger {
       for (final id in (j['backfilledMangaIds'] as List? ?? const []))
         (id as num).toInt(),
     },
+    idleServerFetchRuns: (j['idleServerFetchRuns'] as num?)?.toInt() ?? 0,
   );
 
   static Map<String, Object?> _mapToJson(Map<int, int> m) => {

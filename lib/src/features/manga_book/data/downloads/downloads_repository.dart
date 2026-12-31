@@ -416,6 +416,16 @@ class DownloadsRepository {
         final payload = result.data?['retryDownloadChapter'];
         return payload is Map && payload['ok'] == true;
       });
+  Future<Set<int>> getWaitingChapterIds() async {
+    final ids = await client.query$GetDownloadQueueState().getData(
+      (data) => {
+        for (final item in data.downloadStatus.queue)
+          if (item.state != Enum$DownloadState.ERROR) item.chapter.id,
+      },
+    );
+    return ids ?? (throw StateError('The server did not return the queue'));
+  }
+
 }
 
 Future<void> cancelQueuedDownloadsForManga(

@@ -201,7 +201,7 @@ class OfflineDownloadCoordinator {
     return pumpDownloads();
   }
 
-  /// Only explicit user retries may set [allowErrored] to revive terminal failures.
+  /// Only user retries and reconciles of a server-complete chapter may set [allowErrored] to revive terminal failures.
   /// Returns false only when the device queue cap left the chapter unqueued.
   Future<bool> queueChapter(
     int chapterId, {

@@ -265,6 +265,16 @@ Future<bool> migrateOfflineLocalState(
                       await downloads.addChaptersBatchToDownloadQueue(ids);
                       return ids.toSet();
                     },
+                    waitingChapterIds: () async {
+                      if (!current()) {
+                        throw StateError('Authentication session changed');
+                      }
+                      final waiting = await downloads.getWaitingChapterIds();
+                      if (!current()) {
+                        throw StateError('Authentication session changed');
+                      }
+                      return waiting;
+                    },
                   );
                   return true;
                 });

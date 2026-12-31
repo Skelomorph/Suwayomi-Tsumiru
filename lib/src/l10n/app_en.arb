@@ -1181,6 +1181,25 @@
       }
     }
   },
+  "@unifiedSearchSourceQuery": {
+    "description": "Row that searches one source for the current query",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "@unifiedSearchShowAllLibrary": {
+    "description": "Row after the capped Library results that opens the full Library for the query",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@unifiedSearchFiltersSection": {
     "description": "Unified search section header for operator autocomplete suggestions"
   },
@@ -2826,6 +2845,14 @@
       }
     }
   },
+  "migrationUnmatchedWarning": "{count, plural, =1{1 chapter with progress isn't on the new source. Its progress won't carry over.} other{{count} chapters with progress aren't on the new source. Their progress won't carry over.}}",
+  "@migrationUnmatchedWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "migrationBlockedChaptersUnavailable": "Couldn't load chapters from {source}",
   "@migrationBlockedChaptersUnavailable": {
     "description": "Reason shown when the target source's chapters could not be loaded",
@@ -2997,6 +3024,10 @@
   },
   "notificationsNewChapters": "New chapter notifications",
   "notificationsNewChaptersSubtitle": "Notify when followed series get new chapters",
+  "muteNotifications": "Mute notifications",
+  "unmuteNotifications": "Unmute notifications",
+  "notificationsMutedForSeries": "Notifications muted for this series",
+  "notificationsOnForSeries": "Notifications on for this series",
   "notificationsDownloadsComplete": "Download notifications",
   "notificationsCheckInterval": "Check interval",
   "notificationsWifiOnly": "Only on Wi-Fi",
@@ -3108,6 +3139,9 @@
   "@settingsGroupSuwayomi": {
     "description": "Group header for Suwayomi server settings"
   },
+  "setAsDefault": "Set as default",
+  "setAsDefaultMessage": "Use this series' filter and sort for every series you haven't changed?",
+  "clearSeriesFilterMessage": "Clear this series' filter and sort and use the default?",
   "settings": "Settings",
   "skipThisVersion": "Don't remind me about this version",
   "skipUpdatingEntries": "Skip updating entries",
@@ -3149,6 +3183,8 @@
   "unifiedSearchFiltersSection": "Filters",
   "unifiedSearchExamplesSection": "Examples",
   "unifiedSearchAllSources": "Search all sources for \"{query}\"",
+  "unifiedSearchSourceQuery": "Search {source} for \"{query}\"",
+  "unifiedSearchShowAllLibrary": "Show all {count} in Library",
   "phoneSearchLibraryFor": "Search library for \"{query}\"",
   "@phoneSearchLibraryFor": {
     "description": "Phone search: highlighted first row applying the typed text to the Library filter",
@@ -5031,6 +5067,7 @@
   "localServerPortReset": "Use default",
   "localServerLanAccess": "Allow local network access",
   "localServerLanAccessSubtitle": "Let phones and other devices on your network connect while Tsumiru is open. Anyone on your network can access the library without a password.",
+  "localServerLanAccessSignInSubtitle": "Let phones and other devices on your network connect while Tsumiru is open. They sign in with your server account.",
   "localServerLanAddress": "Network address",
   "localServerLanUnavailable": "No local network IP found",
   "localServerChannel": "Server channel",

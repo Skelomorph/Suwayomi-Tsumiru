@@ -330,6 +330,13 @@ void main() {
       tester.element(find.byType(ServerDownloadsBody)),
     )!;
     expect(find.text('${l10n.downloadsBlockedSources} (1)'), findsOneWidget);
+    expect(find.text('Source A'), findsNothing);
+    expect(
+      find.textContaining('Blocked by Cloudflare (IP blocked)'),
+      findsNothing,
+    );
+    await tester.tap(find.text('${l10n.downloadsBlockedSources} (1)'));
+    await tester.pumpAndSettle();
     expect(find.text('Source A'), findsOneWidget);
     expect(
       find.textContaining('Blocked by Cloudflare (IP blocked)'),

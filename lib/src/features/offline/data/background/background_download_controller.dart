@@ -291,6 +291,15 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   Timer? _parkTimer;
   Timer? _windowTimer;
 
+  // The worker can still hold .bg_lock for a moment after its service reports
+  // stopped; retry the final replay instead of dropping it and leaving rows stale.
+  Timer? _stopReplayTimer;
+  int _stopReplayRetry = 0;
+  bool _stopReplayRunning = false;
+  bool _stopReplayAgain = false;
+  static const _stopReplayRetryDelay = Duration(seconds: 3);
+  static const _maxStopReplayRetries = 10;
+
   void _scheduleWindowBoundary(SharedPreferences prefs) {
     _windowTimer?.cancel();
     final next = nextDownloadWindowBoundary(prefs, DateTime.now());
@@ -533,6 +542,8 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     unawaited(_pendingSub?.cancel());
     _parkTimer?.cancel();
     _windowTimer?.cancel();
+    _stopReplayTimer?.cancel();
+    _stopReplayTimer = null;
     unawaited(_powerSub?.cancel());
     // Non-Android registration never touched WidgetsBinding; disposal must not require it either.
     if (!_isAndroid()) return;
@@ -1136,7 +1147,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
     // Within one process only the worker changes chapter files behind our
     // back, and only for logged or pending chapters; a launch checks them all.
-    await _replay(scoped: true);
+    await _replay(scoped: true, resetStale: true);
     await ensureServiceRunning();
   }
 
@@ -1167,7 +1178,7 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         // Replays only run while no service does: one that started since
         // then is the run's own final replay, which already read the log.
         if (live() && _replayStarts == replaysBefore) {
-          await _replay(isCurrent: live, scoped: true);
+          await _replay(isCurrent: live, scoped: true, resetStale: true);
         }
       } finally {
         release();
@@ -1314,27 +1325,35 @@ class BackgroundDownloadController with WidgetsBindingObserver {
 
   /// [scoped] limits the disk check to the worker's own chapters: the logged
   /// ones, and the ones still queued or downloading.
-  Future<void> _replay({bool Function()? isCurrent, bool scoped = false}) =>
-      withOwnership(() async {
-        if (isCurrent?.call() == false) return;
-        if (!_ref.read(offlineEnabledProvider)) return;
-        if (!await _store.isMediaAvailable()) return;
-        _replayStarts++;
-        await replayCompletionLog(
-          db: _db,
-          store: _store,
-          log: _log,
-          runChapters: scoped
-              ? {for (final chapter in await _pendingChapters()) chapter.id}
-              : null,
-          onTimeout: () => _recordTimeout(blockRetry: false),
-          catalogServerId: _ref
-              .read(sharedPreferencesProvider)
-              .getString(
-                offlineCatalogServerIdKey(_ref.read(sharedPreferencesProvider)),
-              ),
-        );
-      });
+  Future<void> _replay({
+    bool Function()? isCurrent,
+    bool scoped = false,
+    bool resetStale = false,
+  }) => withOwnership(() async {
+    if (isCurrent?.call() == false) return;
+    if (!_ref.read(offlineEnabledProvider)) return;
+    if (!await _store.isMediaAvailable()) return;
+    _replayStarts++;
+    await replayCompletionLog(
+      db: _db,
+      store: _store,
+      log: _log,
+      runChapters: scoped
+          ? {for (final chapter in await _pendingChapters()) chapter.id}
+          : null,
+      onTimeout: () => _recordTimeout(blockRetry: false),
+      catalogServerId: _ref
+          .read(sharedPreferencesProvider)
+          .getString(
+            offlineCatalogServerIdKey(_ref.read(sharedPreferencesProvider)),
+          ),
+    );
+    if (resetStale && isCurrent?.call() != false) {
+      // No worker owns the queue now; anything still marked downloading is
+      // stale from the stopped run, so return it to the pending queue.
+      await _db.resetDownloadingToQueued();
+    }
+  });
 
   bool _eventCurrent(Map data) {
     final controls = CatchupStateStore(_ref.read(sharedPreferencesProvider));
@@ -1662,7 +1681,15 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     });
     // Recheck drift after self-stop to catch work enqueued during shutdown.
     if (!await _gateway.isRunningService && _eventCurrent(data)) {
-      await _onServiceStopped(isCurrent: () => _eventCurrent(data));
+      try {
+        await _onServiceStopped(isCurrent: () => _eventCurrent(data));
+      } catch (error, stack) {
+        logger.e(
+          'Offline: post-download handoff failed',
+          error: error,
+          stackTrace: stack,
+        );
+      }
     }
   }
 
@@ -1816,8 +1843,33 @@ class BackgroundDownloadController with WidgetsBindingObserver {
 
   Future<void> _onServiceStopped({bool Function()? isCurrent}) async {
     if (isCurrent?.call() == false) return;
+    if (_stopReplayRunning) {
+      _stopReplayAgain = true;
+      return;
+    }
+    _stopReplayRunning = true;
+    try {
+      await _runServiceStopped(isCurrent: isCurrent);
+      _stopReplayRetry = 0;
+    } on StateError catch (error) {
+      if (error.message != 'Downloads did not stop; action remains pending') {
+        rethrow;
+      }
+      _scheduleStopReplayRetry(isCurrent);
+    } finally {
+      _stopReplayRunning = false;
+    }
+    if (_stopReplayAgain) {
+      _stopReplayAgain = false;
+      if (!_disposed && isCurrent?.call() != false) {
+        unawaited(_onServiceStopped(isCurrent: isCurrent));
+      }
+    }
+  }
+
+  Future<void> _runServiceStopped({bool Function()? isCurrent}) async {
     // Final log replay into drift.
-    await _replay(isCurrent: isCurrent, scoped: true);
+    await _replay(isCurrent: isCurrent, scoped: true, resetStale: true);
     if (isCurrent?.call() == false) return;
     final sessionCurrent = _ref
         .read(authCredentialsStoreProvider.notifier)
@@ -1825,6 +1877,29 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await _wipeWorkOrderAuth(isCurrent: isCurrent);
     if (!sessionCurrent() || !_identityAllowed || _suppressRestarts) return;
     await ensureServiceRunning();
+  }
+
+  void _scheduleStopReplayRetry(bool Function()? isCurrent) {
+    if (_disposed || _stopReplayTimer != null) return;
+    if (_stopReplayRetry >= _maxStopReplayRetries) {
+      recordDiagnostic(
+        '[${_now().toIso8601String()}] offline-fgs: stop-replay-gave-up '
+        'attempts=$_stopReplayRetry\n',
+      );
+      _stopReplayRetry = 0;
+      return;
+    }
+    _stopReplayRetry++;
+    recordDiagnostic(
+      '[${_now().toIso8601String()}] offline-fgs: stop-replay-deferred '
+      'attempt=$_stopReplayRetry\n',
+    );
+    _stopReplayTimer = _timer(_stopReplayRetryDelay, () {
+      _stopReplayTimer = null;
+      if (!_disposed && isCurrent?.call() != false) {
+        unawaited(_onServiceStopped(isCurrent: isCurrent));
+      }
+    });
   }
 
   Future<String?> _writeWorkOrder() async {

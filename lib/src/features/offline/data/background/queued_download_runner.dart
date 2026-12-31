@@ -69,6 +69,7 @@ Future<QueuedRunResult> runQueuedDownloads({
   required BackgroundCompletionLog log,
   required Future<List<OfflineChapter>?> Function(int mangaId) fetchChapters,
   required Future<bool> Function(int chapterId) enqueueServer,
+  required Future<Set<int>?> Function() waitingServerIds,
   required Future<QueuedAttempt> Function(
     OfflineChapter row,
     QueuedChapterSpec chapter,
@@ -94,6 +95,7 @@ Future<QueuedRunResult> runQueuedDownloads({
     QueuedChapterSpec chapter,
     String status, {
     int bytes = 0,
+    bool serverGaveUp = false,
   }) async {
     final manifest = await store.readManifest(
       chapter.mangaId,
@@ -105,6 +107,7 @@ Future<QueuedRunResult> runQueuedDownloads({
       manifest?.pageCount ?? 0,
       bytes,
       chapter.generation,
+      serverGaveUp: serverGaveUp,
     );
     await log.appendChapter(
       chapterId: entry.chapterId,
@@ -112,6 +115,7 @@ Future<QueuedRunResult> runQueuedDownloads({
       pages: entry.pages,
       bytes: bytes,
       generation: chapter.generation,
+      serverGaveUp: serverGaveUp,
     );
     entries.add(entry);
   }
@@ -177,18 +181,31 @@ Future<QueuedRunResult> runQueuedDownloads({
             ? current.downloadRetries[chapter.chapterId] ?? 0
             : 0,
       );
+      if (row?.serverIsDownloaded ?? false) {
+        current = current.copyWith(
+          queuedServerRetries: {...current.queuedServerRetries}
+            ..remove(chapter.key),
+        );
+      }
       if (row != null && !row.serverIsDownloaded) {
+        final waiting = await waitingServerIds();
+        if (waiting == null) {
+          return (ledger: current, completed: completed, interrupted: true);
+        }
+        final isWaiting = waiting.contains(chapter.chapterId);
         // LOCAL MOD: keep queued while the server finishes/fails its own download.
         if (!await enqueueServer(chapter.chapterId)) {
           return (ledger: current, completed: completed, interrupted: true);
         }
-        current = current.copyWith(
-          queuedServerRetries: {
-            ...current.queuedServerRetries,
-            chapter.key: serverSpent + 1,
-          },
-        );
-        await persist(current);
+        if (!isWaiting) {
+          current = current.copyWith(
+            queuedServerRetries: {
+              ...current.queuedServerRetries,
+              chapter.key: serverSpent + 1,
+            },
+          );
+          await persist(current);
+        }
         if (await shouldStop(chapter)) {
           return (ledger: current, completed: completed, interrupted: true);
         }

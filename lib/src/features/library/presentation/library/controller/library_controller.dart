@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:diacritic/diacritic.dart';
+import 'package:hooks_riverpod/legacy.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
@@ -469,6 +470,11 @@ class LibraryQuery extends _$LibraryQuery with StateProviderMixin<String?> {
   String? build() => null;
 }
 
+final libraryTabRequestProvider =
+    StateProvider<({int categoryId, int groupType, int serial})?>(
+      (Ref ref) => null,
+    );
+
 /// Debounces expensive filter/sort/group passes by 300 ms; the field uses the raw query.
 @riverpod
 class LibraryQueryDebounced extends _$LibraryQueryDebounced {
@@ -577,8 +583,18 @@ void listenCategoryFilter(
   void Function(List<String>?) update,
   DBKeys key,
 ) {
-  ref.listen(categoryControllerProvider, (_, next) {
-    update(validCategoryFilter(ref, next, current(), key));
+  ref.listen(categoryControllerProvider, (_, _) {
+    Future.microtask(() {
+      if (!ref.mounted) return;
+      final selected = current();
+      final valid = validCategoryFilter(
+        ref,
+        ref.read(categoryControllerProvider),
+        selected,
+        key,
+      );
+      if (!identical(valid, selected)) update(valid);
+    });
   });
 }
 

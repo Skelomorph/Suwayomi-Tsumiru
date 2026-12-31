@@ -520,6 +520,19 @@ void main() {
     });
   });
 
+  test('a replay cleans up stale downloading rows left by a stopped worker',
+      () async {
+    await db.setChapterDeviceState(5, OfflineDeviceState.downloading);
+    service.running = false;
+
+    await controller.replayOnResume();
+
+    expect(
+      (await db.chapterById(5))!.deviceState,
+      OfflineDeviceState.queued,
+    );
+  });
+
   test('launch clears an unrelated leftover folder while resume leaves it alone',
       () async {
     final baseDir = container.read(offlinePathsProvider).baseDir;

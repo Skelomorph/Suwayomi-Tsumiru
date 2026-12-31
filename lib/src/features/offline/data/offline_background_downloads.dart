@@ -51,6 +51,14 @@ ChapterDownloadEngine? chapterDownloadEngine(Ref ref) {
     parallelPageLimit: parallel,
     refreshAuth: () async {
       if (!isCurrentSession()) return false;
+      if (read(authTypeKeyProvider) == AuthType.simpleLogin) {
+        final sent = read(
+          authCredentialsStoreProvider,
+        ).value?.simpleLoginCookieHeader?['Cookie'];
+        final outcome = await read(authCoordinatorProvider.notifier)
+            .renewSimpleSession(failedCookie: sent);
+        return isCurrentSession() && outcome is RefreshSuccess;
+      }
       // Only ui_login credentials rotate; other 401s cannot be refreshed.
       if (read(authTypeKeyProvider) != AuthType.uiLogin) return false;
       // Raw client prevents recursive auth-link refresh; the coordinator deduplicates concurrent 401s.

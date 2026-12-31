@@ -914,6 +914,14 @@ class OfflineDatabase extends _$OfflineDatabase {
         OfflineChaptersCompanion(pageCount: Value(pageCount)),
       );
 
+  /// Returns rows left in `downloading` to `queued` after a worker run ended
+  /// without owning the queue, so pending work is kept and Active shows only
+  /// chapters with live progress.
+  Future<void> resetDownloadingToQueued() => customStatement(
+    "UPDATE offline_chapters SET device_state = 'queued' "
+    "WHERE device_state = 'downloading'",
+  );
+
   Future<void> setChapterDeviceState(
     int chapterId,
     OfflineDeviceState state, {
@@ -961,6 +969,11 @@ class OfflineDatabase extends _$OfflineDatabase {
   Future<void> resetServerFetchAttempts(int chapterId) =>
       (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
         const OfflineChaptersCompanion(serverFetchAttempts: Value(0)),
+      );
+
+  Future<void> setServerFetchAttempts(int chapterId, int attempts) =>
+      (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
+        OfflineChaptersCompanion(serverFetchAttempts: Value(attempts)),
       );
 
   /// Records transferred pages atomically; [clearSourceChapterId] also resets the source in that transaction.

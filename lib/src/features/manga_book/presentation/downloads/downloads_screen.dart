@@ -23,6 +23,7 @@ import '../../../../widgets/touch_tab_pager.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_server/data/local_server_controller.dart';
+import '../../../offline/data/offline_chapter_catchup.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_series_entry.dart';
 import '../../../offline/data/offline_settings_providers.dart';
@@ -179,11 +180,10 @@ class DownloadsScreen extends HookConsumerWidget {
         ? (ref.watch(offlineSeriesProvider).value ?? const <OfflineSeriesEntry>[])
               .fold<int>(0, (sum, s) => sum + s.failed)
         : 0;
-    final showRetry =
-        (serverTab && visibleErrored.isNotEmpty) ||
-        (onDeviceTab && offlineFailedCount > 0);
+    final showRetry = serverTab && visibleErrored.isNotEmpty;
     final showClear = serverTab && visibleIds.isNotBlank;
     final showToggle = desktop && serverTab && visibleIds.isNotEmpty;
+    final showDeviceRetry = onDeviceTab && offlineFailedCount > 0;
     final toggleLabel = downloaderRunState == DownloaderState.STARTED
         ? context.l10n.pause
         : context.l10n.resume;
@@ -208,12 +208,6 @@ class DownloadsScreen extends HookConsumerWidget {
           compact: compact,
           onPressed: () async {
             final toast = ref.read(toastProvider);
-            if (onDeviceTab) {
-              final retryLabel = context.l10n.retryAll;
-              final n = await retryAllFailedChapters(ref);
-              toast?.show('$retryLabel: $n');
-              return;
-            }
             final repo = ref.read(downloadsRepositoryProvider);
             final result = await AsyncValue.guard(() async {
               for (final id in visibleErrored) {
@@ -223,6 +217,14 @@ class DownloadsScreen extends HookConsumerWidget {
             });
             result.showToastOnError(toast);
           },
+          icon: FluentIcons.replay_24_regular,
+        ),
+      if (showDeviceRetry)
+        queueAction(
+          label: context.l10n.retryAll,
+          compact: compact,
+          tooltip: canDownload ? null : context.l10n.accountPermissionDenied,
+          onPressed: !canDownload ? null : () => retryDeviceChapters(ref),
           icon: FluentIcons.replay_24_regular,
         ),
       if (showClear)
@@ -356,7 +358,7 @@ class DownloadsScreen extends HookConsumerWidget {
                 final compact = _downloadsToolbarIsCompact(
                   context,
                   constraints,
-                  showRetry: showRetry,
+                  showRetry: showRetry || showDeviceRetry,
                   showClear: showClear,
                   showToggle: showToggle,
                   retryLabel: context.l10n.retryAll,

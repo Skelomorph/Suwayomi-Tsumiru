@@ -10,6 +10,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../offline/data/offline_active_downloads.dart';
+import '../../../../offline/data/offline_download_progress.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/downloads/downloads_model.dart';
