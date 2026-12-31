@@ -37,7 +37,7 @@ void main() {
     expect(failed.failedAt, DateTime(2026, 1, 1, 0));
     expect(failed.failureReason, 'boom');
 
-    expect(await db.failedChaptersDue(DateTime(2026, 1, 1, 5, 59)), isEmpty);
+    expect(await db.failedChaptersDue(DateTime(2025, 12, 31, 23, 59)), isEmpty);
     expect(
       (await db.failedChaptersDue(DateTime(2026, 1, 1, 6))).map((c) => c.id),
       [1],

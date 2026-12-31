@@ -938,14 +938,18 @@ class OfflineDatabase extends _$OfflineDatabase {
   );
 
   /// Failed chapters whose 6-hour auto-retry window has elapsed.
-  Future<List<OfflineChapter>> failedChaptersDue(DateTime cutoff) => (select(
-    offlineChapters,
-  )..where(
-        (t) =>
-            t.deviceState.equals(OfflineDeviceState.error.name) &
-            t.failedAt.isSmallerOrEqualValue(cutoff),
-      ))
-      .get();
+  Future<List<OfflineChapter>> failedChaptersDue(DateTime cutoff) async {
+    final rows =
+        await (select(offlineChapters)
+              ..where(
+                (t) => t.deviceState.equals(OfflineDeviceState.error.name),
+              ))
+            .get();
+    return [
+      for (final row in rows)
+        if (row.failedAt != null && !row.failedAt!.isAfter(cutoff)) row,
+    ];
+  }
 
   Future<void> incrementServerFetchAttempts(int chapterId) => customUpdate(
     'UPDATE offline_chapters SET server_fetch_attempts = server_fetch_attempts + 1 '
