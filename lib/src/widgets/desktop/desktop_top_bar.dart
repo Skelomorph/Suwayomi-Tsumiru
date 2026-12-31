@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -231,35 +233,46 @@ Widget desktopToolbarRow({
   Widget? leading,
   int spacedActionCount = 0,
   double gap = kDesktopTopBarGap,
-}) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: kDesktopToolbarSlotHPadding),
-  child: Row(
-    spacing: gap,
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      ?leading,
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: kDesktopSearchMaxWidth,
-            ),
-            child: _desktopToolbarIconTheme(search),
-          ),
-        ),
+}) => LayoutBuilder(
+  builder: (context, constraints) {
+    // Keep the search from dominating tablet-width bars; it still grows on
+    // wide desktops and shrinks proportionally on narrower windows.
+    final searchMaxWidth = math.min(
+      kDesktopSearchMaxWidth,
+      math.max(kTopBarSearchMinWidth, constraints.maxWidth * 0.6),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: kDesktopToolbarSlotHPadding,
       ),
-      ...actions.take(spacedActionCount),
-      if (actions.length > spacedActionCount)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final action in actions.skip(spacedActionCount))
-              _desktopToolbarIconButton(action),
-          ],
-        ),
-    ],
-  ),
+      child: Row(
+        spacing: gap,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ?leading,
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: searchMaxWidth),
+                child: _desktopToolbarIconTheme(search),
+              ),
+            ),
+          ),
+          ...actions.take(spacedActionCount),
+          if (actions.length > spacedActionCount)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: gap,
+              children: [
+                for (final action in actions.skip(spacedActionCount))
+                  _desktopToolbarIconButton(action),
+              ],
+            ),
+        ],
+      ),
+    );
+  },
 );
 
 Widget _desktopToolbarIconButton(Widget child) => ConstrainedBox(

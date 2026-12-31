@@ -258,9 +258,9 @@ class DownloadsScreen extends HookConsumerWidget {
         compact
             ? Tooltip(
                 message: toggleLabel,
-                child: FilledButton(
+                child: IconButton.filled(
                   onPressed: !canDownload ? null : toggleDownloads,
-                  child: Icon(toggleIcon, size: 18),
+                  icon: Icon(toggleIcon, size: 18),
                 ),
               )
             : FilledButton.icon(
