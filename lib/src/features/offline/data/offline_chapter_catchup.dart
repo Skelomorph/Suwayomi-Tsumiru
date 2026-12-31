@@ -116,6 +116,28 @@ final _subscriptions = <ProviderSubscription<Object?>>[];
 final _deviceSubscriptions = <StreamSubscription<Object?>>[];
 Timer? _deviceDrainTimer;
 bool _deviceRefillPending = false;
+Timer? _autoRetryTimer;
+Timer? _autoRetryInitialTimer;
+const _autoRetryCheckInterval = Duration(minutes: 10);
+const _autoRetryInitialDelay = Duration(seconds: 15);
+
+Future<void> _runAutoRetryCheck(ProviderContainer container) async {
+  try {
+    final current = container
+        .read(authCredentialsStoreProvider.notifier)
+        .captureSession();
+    if (!current()) return;
+    final retried = await retryDueFailedChapters(container.read);
+    if (retried > 0 && current()) {
+      logger.i(
+        'Offline: auto-retried $retried failed chapter(s) after '
+        '$kAutoRetryFailedInterval',
+      );
+    }
+  } catch (e) {
+    logger.w('Offline: auto-retry check failed: $e');
+  }
+}
 
 void detachChapterCatchUp() {
   for (final subscription in _subscriptions) {
@@ -129,6 +151,10 @@ void detachChapterCatchUp() {
   _deviceDrainTimer?.cancel();
   _deviceDrainTimer = null;
   _deviceRefillPending = false;
+  _autoRetryTimer?.cancel();
+  _autoRetryTimer = null;
+  _autoRetryInitialTimer?.cancel();
+  _autoRetryInitialTimer = null;
 }
 
 void resetChapterCatchUp() {
@@ -166,6 +192,10 @@ void resetChapterCatchUpStateForTest() {
   _deviceDrainTimer?.cancel();
   _deviceDrainTimer = null;
   _deviceRefillPending = false;
+  _autoRetryTimer?.cancel();
+  _autoRetryTimer = null;
+  _autoRetryInitialTimer?.cancel();
+  _autoRetryInitialTimer = null;
   _changed();
 }
 
@@ -244,6 +274,21 @@ void initChapterCatchUp(ProviderContainer container) {
   } catch (_) {
     // Offline storage may be disabled; keep the existing catch-up triggers.
   }
+  try {
+    if (container.read(offlineActiveProvider)) {
+      _autoRetryTimer?.cancel();
+      _autoRetryTimer = Timer.periodic(
+        _autoRetryCheckInterval,
+        (_) => unawaited(_runAutoRetryCheck(container)),
+      );
+      // Check soon after startup/session init for failures already past 6 hours.
+      _autoRetryInitialTimer?.cancel();
+      _autoRetryInitialTimer = Timer(
+        _autoRetryInitialDelay,
+        () => unawaited(_runAutoRetryCheck(container)),
+      );
+    }
+  } catch (_) {}
   unawaited(runKeepRuleCatchUp(container));
 }
 

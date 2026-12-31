@@ -395,6 +395,65 @@ Future<int> trimOfflineQueueToLimit(WidgetRef ref) async {
   return (result ?? const <int>[]).length;
 }
 
+/// Failed on-device chapters are retried automatically once this interval has elapsed since failure.
+const kAutoRetryFailedInterval = Duration(hours: 6);
+
+/// Re-queues terminal Failed chapters whose [kAutoRetryFailedInterval] has elapsed,
+/// bounded by remaining queue room and respecting paused downloads.
+Future<int> retryDueFailedChapters(OfflineRead read, {DateTime? now}) async {
+  if (!read(offlineActiveProvider) || !downloadPermissionAllowed(read)) {
+    return 0;
+  }
+  final prefs = read(sharedPreferencesProvider);
+  if (prefs.getBool(DBKeys.offlineDownloadsPaused.name) ?? false) return 0;
+  final db = read(offlineDatabaseProvider);
+  final cutoff = (now ?? DateTime.now()).subtract(kAutoRetryFailedInterval);
+  final due = await db.failedChaptersDue(cutoff);
+  if (due.isEmpty) return 0;
+  final coordinator = read(offlineDownloadCoordinatorProvider);
+  if (coordinator == null) return 0;
+  final maxQueued = queueMaxChaptersOf(prefs);
+  int? room;
+  if (maxQueued > 0) {
+    final pending = await db.countChaptersInStates([
+      OfflineDeviceState.queued,
+      OfflineDeviceState.downloading,
+    ]);
+    room = availableQueueSlots(
+      maxQueued: maxQueued,
+      queuedPlusDownloading: pending,
+    );
+    if (room != null && room <= 0) return 0;
+  }
+  final toTry = room == null || due.length <= room
+      ? due
+      : due.take(room).toList();
+  var queued = 0;
+  for (final chapter in toTry) {
+    try {
+      final ok = await coordinator.queueChapter(
+        chapter.id,
+        allowErrored: true,
+        expectedGeneration: chapter.downloadGeneration,
+      );
+      if (ok) queued++;
+    } catch (e) {
+      logger.w('Offline: auto-retry queue skipped for chapter ${chapter.id}: $e');
+    }
+  }
+  if (queued > 0) {
+    try {
+      await writeCatchupWorkSpec(read);
+    } catch (_) {}
+    try {
+      await read(downloadStarterProvider)();
+    } catch (e) {
+      logger.w('Offline: auto-retry download starter failed: $e');
+    }
+  }
+  return queued;
+}
+
 /// LOCAL MOD: Retry every Failed on-device chapter matching [mangaId] (or all series).
 /// Revives terminal error rows and queues them again; returns how many were queued.
 /// Bounded by remaining queue room and emits at most one queue-full notification.

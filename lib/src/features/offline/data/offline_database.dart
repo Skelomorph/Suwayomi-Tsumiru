@@ -89,6 +89,8 @@ class OfflineChapters extends Table {
     Constant(OfflineDeviceState.none.name),
   )();
   TextColumn get failureReason => text().nullable()();
+  /// When the chapter entered the terminal error state; drives the 6-hour auto-retry.
+  DateTimeColumn get failedAt => dateTime().nullable()();
   IntColumn get pageCount => integer().withDefault(const Constant(0))();
   IntColumn get bytes => integer().withDefault(const Constant(0))();
   DateTimeColumn get updatedAt => dateTime()();
@@ -178,7 +180,7 @@ class OfflineDatabase extends _$OfflineDatabase {
   OfflineDatabase(super.e);
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -438,6 +440,19 @@ class OfflineDatabase extends _$OfflineDatabase {
         await customStatement(
           "UPDATE offline_chapters SET device_state = 'queued' "
           "WHERE device_state = 'downloading'",
+        );
+      }
+      if (from < 24 && await _hasTable(offlineChapters)) {
+        await _addColumnIfMissing(
+          m,
+          offlineChapters,
+          offlineChapters.failedAt,
+        );
+        // Existing failures become eligible for the 6-hour auto-retry based on
+        // their last update time.
+        await customStatement(
+          "UPDATE offline_chapters SET failed_at = updated_at "
+          "WHERE device_state = 'error'",
         );
       }
     },
@@ -905,11 +920,15 @@ class OfflineDatabase extends _$OfflineDatabase {
     int? bytes,
     DateTime? downloadedAt,
     String? failureReason,
+    DateTime? failedAt,
   }) => (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
     OfflineChaptersCompanion(
       deviceState: Value(state),
       failureReason: Value(
         state == OfflineDeviceState.error ? failureReason : null,
+      ),
+      failedAt: Value(
+        state == OfflineDeviceState.error ? (failedAt ?? DateTime.now()) : null,
       ),
       bytes: bytes == null ? const Value.absent() : Value(bytes),
       downloadedAt: downloadedAt == null
@@ -917,6 +936,16 @@ class OfflineDatabase extends _$OfflineDatabase {
           : Value(downloadedAt),
     ),
   );
+
+  /// Failed chapters whose 6-hour auto-retry window has elapsed.
+  Future<List<OfflineChapter>> failedChaptersDue(DateTime cutoff) => (select(
+    offlineChapters,
+  )..where(
+        (t) =>
+            t.deviceState.equals(OfflineDeviceState.error.name) &
+            t.failedAt.isSmallerOrEqualValue(cutoff),
+      ))
+      .get();
 
   Future<void> incrementServerFetchAttempts(int chapterId) => customUpdate(
     'UPDATE offline_chapters SET server_fetch_attempts = server_fetch_attempts + 1 '
