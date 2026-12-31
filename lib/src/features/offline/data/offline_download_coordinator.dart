@@ -489,8 +489,8 @@ class OfflineDownloadCoordinator {
     _pausedForOffline = false;
     _permissionHeld = false;
     try {
-      // Server-to-device pulls are not source-restricted: 3 series at a time,
-      // up to 3 chapters per series (9 concurrent chapters).
+      // Server-to-device pulls are not source-restricted: 4 series at a time,
+      // up to 2 chapters per series (8 concurrent chapters).
       final tasks = <Future<void>>{};
       while (true) {
         if (isPaused || _pausedForOffline || _permissionHeld) break;
