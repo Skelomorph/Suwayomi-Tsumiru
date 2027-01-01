@@ -328,23 +328,38 @@ class DownloadsRepository {
       final withParked = await _fetchQueueSummary(
         _queueSummaryWithParkedDocument,
       );
-      if (withParked != null) return withParked;
+      if (withParked.data != null) return withParked.data;
+      // Only an old server that rejects the parkedSources field disables the
+      // richer query. Transient network/parse failures must retry it next poll,
+      // otherwise Blocked sources disappear for the rest of the session.
+      if (withParked.unsupported) _useParkedSummary = false;
     }
     final legacy = await _fetchQueueSummary(_queueSummaryDocument);
-    if (legacy != null) _useParkedSummary = false;
-    return legacy;
+    return legacy.data;
   }
 
-  Future<DownloadQueueSummaryData?> _fetchQueueSummary(
-    DocumentNode document,
-  ) async {
+  Future<({DownloadQueueSummaryData? data, bool unsupported})>
+  _fetchQueueSummary(DocumentNode document) async {
     try {
       final result = await client.query(QueryOptions(document: document));
       final raw = result.data?['downloadQueueSummary'];
-      if (raw is! Map) return null;
-      return parseDownloadQueueSummary(Map<String, dynamic>.from(raw));
+      if (raw is! Map) {
+        final exception = result.exception;
+        final unsupported =
+            exception is OperationException &&
+            exception.graphqlErrors.any(
+              (error) =>
+                  error.message.contains('parkedSources') ||
+                  error.message.contains('Cannot query field'),
+            );
+        return (data: null, unsupported: unsupported);
+      }
+      return (
+        data: parseDownloadQueueSummary(Map<String, dynamic>.from(raw)),
+        unsupported: false,
+      );
     } catch (_) {
-      return null;
+      return (data: null, unsupported: false);
     }
   }
 
