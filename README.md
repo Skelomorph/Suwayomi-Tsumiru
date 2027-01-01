@@ -39,7 +39,7 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 | Tracking | Value |
 | --- | --- |
 | Fork release | `v1.8.0-mod.4.3` (next batch unreleased) |
-| Upstream baseline | `Suwayomi/Suwayomi-Tsumiru` `main` @ `df7f9ca5` (2026-12-27) |
+| Upstream baseline | `Suwayomi/Suwayomi-Tsumiru` `main` @ `e07970e0` (2026-12-31, includes `v1.8.1`) |
 | Fork docs updated | 2026-12-31 |
 | Changelog | [CHANGELOG-mod.md](CHANGELOG-mod.md) |
 

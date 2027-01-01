@@ -4,6 +4,10 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 
 ## Unreleased (branch test build; no formal release during freeze)
 
+- [Feature] Updated to upstream Tsumiru 1.8.1: chapter filters are saved per series, notifications can be muted for one series, chapters from Local sources copy straight to the device, failed device chapters can be retried individually or all at once, Simple Login signs back in automatically, and library search covers authors and tags.
+- [Improvement] **Blocked sources** on the Downloads Server tab now appear in a collapsed dropdown with the blocked-source count always visible and the source name, reason, and paused-until details inside.
+- [Bug] **Active On Device** now shows only chapters with live progress. Stale pending rows from an interrupted run are returned to the queue when the download service stops, and a busy download lock during the final replay is retried instead of leaving rows stuck.
+- [Compatibility] Pairs with Suwayomi Server Mod 3.3 (server-controlled limits, forced resync, and 400 ms per-source page pacing).
 - [Feature] Keep-on-Device now sends the full request to the server: setting a keep rule queues every needed chapter in one batch, with no client-side per-series or rolling queue cap. The server decides pacing and source priority.
 - [Feature] Server-controlled download limits: the server sets active series and chapters per device, pending chapters per series, and device queue size. Clients default to unlimited only when the server provides no limits and cannot exceed the server's limits.
 - [Feature] Force resync from the server: an administrator can ask all devices on an account to resync; each device reapplies keep rules, sends full state, and rebuilds download requests on its next sync.

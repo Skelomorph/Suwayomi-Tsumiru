@@ -232,6 +232,50 @@ void main() {
     expect(find.text('38%'), findsOneWidget);
   });
 
+  testWidgets(
+    'Active On Device hides stale rows that have no live progress',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          offlineEnabledProvider.overrideWithValue(true),
+          offlineActiveDownloadsProvider.overrideWith(
+            (ref) => Stream.value(const [
+              OfflineActiveDownload(
+                mangaId: 20,
+                chapterId: 11,
+                seriesTitle: 'Stale Series',
+                chapterName: 'Pending Chapter',
+              ),
+              OfflineActiveDownload(
+                mangaId: 20,
+                chapterId: 12,
+                seriesTitle: 'Superfish',
+                chapterName: 'Episode 2 (ch. 2)',
+              ),
+            ]),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(offlineDownloadProgressProvider.notifier)
+          .start(12, total: 8, done: 4);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: _app(const ActiveDeviceDownloadsBody()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stale Series'), findsNothing);
+      expect(find.text('Pending Chapter'), findsNothing);
+      expect(find.text('Superfish'), findsOneWidget);
+      expect(find.text('Episode 2 (ch. 2)'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+    },
+  );
+
   testWidgets('Active On Device shows empty state when idle', (tester) async {
     final container = ProviderContainer(
       overrides: [
