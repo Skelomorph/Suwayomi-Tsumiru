@@ -765,3 +765,62 @@ Future<Map<String, Object?>?> deleteModDevice(
     return null;
   }
 }
+
+/// Detailed parked/paused source diagnostics for server troubleshooting.
+Future<List<Map<String, Object?>>?> fetchModSourceStates(WidgetRef ref) async {
+  final base = _serverBase(
+    baseUrl: ref.read(serverUrlProvider),
+    port: ref.read(serverPortProvider),
+    addPort: ref.read(serverPortToggleProvider) ?? false,
+  );
+  if (base.isEmpty) return null;
+  try {
+    final uri = Uri.parse('$base/api/v1/mod/sources');
+    final resp = await http
+        .get(
+          uri,
+          headers: _buildHeaders(
+            ref.read(authCredentialsStoreProvider).value,
+            ref.read(customHttpHeadersProvider).value,
+            basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
+            basicToken: ref.read(credentialsProvider).value,
+          ),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! List) return null;
+    return [
+      for (final item in decoded)
+        if (item is Map) item.cast<String, Object?>(),
+    ];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Clear a source park (retry) or skip its failing chapter then clear the park.
+Future<bool> retryModSource(
+  WidgetRef ref,
+  String sourceId, {
+  bool skipFailing = false,
+}) async {
+  final res = await _requestModJson(
+    base: _serverBase(
+      baseUrl: ref.read(serverUrlProvider),
+      port: ref.read(serverPortProvider),
+      addPort: ref.read(serverPortToggleProvider) ?? false,
+    ),
+    headers: _buildHeaders(
+      ref.read(authCredentialsStoreProvider).value,
+      ref.read(customHttpHeadersProvider).value,
+      basicAuth: ref.read(authTypeKeyProvider) == AuthType.basic,
+      basicToken: ref.read(credentialsProvider).value,
+    ),
+    method: 'POST',
+    path: '/sources/${Uri.encodeComponent(sourceId)}/${skipFailing ? 'skip' : 'retry'}',
+    body: const {},
+    prefs: ref.read(sharedPreferencesProvider),
+  );
+  return res?['ok'] == true;
+}

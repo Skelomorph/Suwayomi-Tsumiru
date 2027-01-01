@@ -17,6 +17,7 @@ import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../browse_center/presentation/source/controller/source_controller.dart';
+import '../../../../settings/data/mod_server_api.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/downloads/downloads_model.dart';
 import '../../../domain/downloads_queue/downloads_queue_model.dart';
@@ -91,6 +92,20 @@ class ServerDownloadsBody extends HookConsumerWidget {
         summary?.activeChapterTotals ?? const <int, int>{};
     final pausedSources = summary?.pausedSources ?? const <PausedSourceSummary>[];
     final parkedSources = summary?.parkedSources ?? const <ParkedSourceSummary>[];
+    final sourceStates = useState<List<Map<String, Object?>>>(const []);
+    useEffect(() {
+      if (!parkedExpanded.value || parkedSources.isEmpty) return null;
+      fetchModSourceStates(ref).then((list) {
+        if (list != null) sourceStates.value = list;
+      });
+      return null;
+    }, [parkedExpanded.value, parkedSources.length]);
+    Map<String, Object?>? sourceDetail(String sourceId) {
+      for (final state in sourceStates.value) {
+        if (state['sourceId'] == sourceId) return state;
+      }
+      return null;
+    }
     final pausedById = {
       for (final source in pausedSources) source.sourceId: source,
     };
@@ -204,28 +219,134 @@ class ServerDownloadsBody extends HookConsumerWidget {
       ),
     );
 
+    Future<void> retryParkedSource(String sourceId, {required bool skip}) async {
+      final ok = await retryModSource(ref, sourceId, skipFailing: skip);
+      if (!ok) {
+        toast?.showError('Could not clear source park (admin account required?)');
+        return;
+      }
+      final list = await fetchModSourceStates(ref);
+      if (list != null) sourceStates.value = list;
+      ref.invalidate(activeServerQueueSummaryProvider);
+      toast?.show(
+        skip
+            ? 'Skipped failing chapter; source park cleared'
+            : 'Source park cleared; retrying source',
+      );
+    }
+
+    void showSourceDetails(
+      ParkedSourceSummary source,
+      Map<String, Object?> detail,
+    ) {
+      final chapterId = detail['parkChapterId'];
+      final mangaId = detail['parkMangaId'];
+      final stage = detail['parkStage'];
+      final exception = detail['parkException'];
+      final rootCause = detail['parkRootCause'];
+      final stackTop = detail['parkStackTop'];
+      final lines = <String>[
+        if (detail['parkKind'] != null) 'Kind: ${detail['parkKind']}',
+        if (detail['parkStatus'] != null) 'HTTP status: ${detail['parkStatus']}',
+        if (detail['parkFailures'] != null) 'Failures: ${detail['parkFailures']}',
+        if (chapterId != null)
+          'Failing chapter: $chapterId'
+              '${mangaId != null ? ' (manga $mangaId)' : ''}'
+              '${stage != null ? ' - $stage' : ''}',
+        if (exception != null) 'Error: $exception',
+        if (rootCause != null && rootCause != exception) 'Root cause: $rootCause',
+        if (detail['parkMessage'] != null) 'Message: ${detail['parkMessage']}',
+        if (stackTop != null && '$stackTop'.isNotEmpty) '\nStack (top):\n$stackTop',
+      ];
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(source.displayName),
+          content: SingleChildScrollView(child: SelectableText(lines.join('\n'))),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    }
+
     Widget parkedSourceTile(ParkedSourceSummary source) {
       final message = source.message?.trim();
-      return ListTile(
-        dense: true,
-        leading: Icon(
-          FluentIcons.warning_24_regular,
-          color: context.theme.colorScheme.error,
-        ),
-        title: Text(
-          source.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          message != null && message.isNotEmpty
-              ? message
-              : context.l10n.downloadsPausedUntil(
-                  formatPausedUntil(source.until),
+      final detail = sourceDetail(source.sourceId);
+      final chapterId = detail?['parkChapterId'];
+      final mangaId = detail?['parkMangaId'];
+      final stage = detail?['parkStage'];
+      final rootCause = detail?['parkRootCause'];
+      final exception = detail?['parkException'];
+      final failures = detail?['parkFailures'];
+      final lines = <String>[
+        if (message != null && message.isNotEmpty)
+          message
+        else
+          context.l10n.downloadsPausedUntil(formatPausedUntil(source.until)),
+        if (rootCause != null && '$rootCause'.isNotEmpty && rootCause != exception)
+          'Cause: $rootCause',
+        if (chapterId != null)
+          'Failing chapter: $chapterId'
+              '${mangaId != null ? ' (manga $mangaId)' : ''}'
+              '${stage != null ? ' - $stage' : ''}',
+        if (failures != null) 'Failures: $failures',
+      ];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            dense: true,
+            leading: Icon(
+              FluentIcons.warning_24_regular,
+              color: context.theme.colorScheme.error,
+            ),
+            title: Text(
+              source.displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              lines.join('\n'),
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: detail != null
+                ? IconButton(
+                    tooltip: 'Diagnostics',
+                    icon: const Icon(FluentIcons.info_24_regular),
+                    onPressed: () => showSourceDetails(source, detail),
+                  )
+                : null,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 24, right: 8, bottom: 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: canDownload
+                      ? () => retryParkedSource(source.sourceId, skip: false)
+                      : null,
+                  icon: const Icon(FluentIcons.replay_24_regular, size: 16),
+                  label: const Text('Clear park & retry'),
                 ),
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
+                if (chapterId != null)
+                  OutlinedButton.icon(
+                    onPressed: canDownload
+                        ? () => retryParkedSource(source.sourceId, skip: true)
+                        : null,
+                    icon: const Icon(FluentIcons.play_24_regular, size: 16),
+                    label: const Text('Skip chapter & retry'),
+                  ),
+              ],
+            ),
+          ),
+        ],
       );
     }
 
