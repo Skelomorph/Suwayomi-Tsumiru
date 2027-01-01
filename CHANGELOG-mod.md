@@ -4,29 +4,34 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 
 ## 1.8.1-mod.5.5 - 2027-01-01
 
-- [Release] Backlog review: no open in-scope items; HomeLab backlog item #23 (self-hosted runner / GitHub Actions hardening) remains deferred/on hold, and completed items are archived.
-- [Feature] Separate chapter and library filter axes for **Server / archive** downloads (`Downloaded` / `Not downloaded`) and **On device** downloads (`On device` / `Not on device`). The chapter filter's on-device choice is stored per series on the device, so you can show only chapters still missing from the device before marking them to download.
-- [Feature] Updated to upstream Tsumiru 1.8.1: chapter filters are saved per series, notifications can be muted for one series, chapters from Local sources copy straight to the device, failed device chapters can be retried individually or all at once, Simple Login signs back in automatically, and library search covers authors and tags.
-- [Improvement] **Blocked sources** on the Downloads Server tab now appear in a collapsed dropdown with the blocked-source count always visible and the source name, reason, and paused-until details inside.
-- [Bug] **Active On Device** now shows only chapters with live progress. Stale pending rows from an interrupted run are returned to the queue when the download service stops, and a busy download lock during the final replay is retried instead of leaving rows stuck.
-- [Feature] **Blocked sources troubleshooting** in the app: expanding **Blocked sources** on the Downloads Server tab loads failing chapter, stage, error, root cause and failure count, with **Clear park & retry** and **Skip chapter & retry** buttons and a diagnostics dialog with the top stack frames.
-- [Bug] Server tab downloading rows no longer stay at `Page ?/?` when the page count becomes known after a chapter starts; progress updates refresh the queue row when page count changes.
-- [Bug] Blocked sources no longer disappear for the rest of a session after one transient summary-query failure; only a server that rejects the `parkedSources` field disables the richer summary query.
-- [Bug] The Downloads **Server** tab no longer keeps stale `Downloading` rows after missed queue updates: full queue snapshots replace the local map, and same-position progress updates now promote queued chapters to downloading.
-- [Compatibility] Pairs with Suwayomi Server Mod 3.3 (`v1.0.0-mod.3.3`: server-controlled limits, forced resync, 400 ms per-source page pacing, Blocked sources troubleshooting, archive-aware downloads, and the archive series/chapter index).
-- [Feature] Keep-on-Device now sends the full request to the server: setting a keep rule queues every needed chapter in one batch, with no client-side per-series or rolling queue cap. The server decides pacing and source priority.
-- [Feature] Server-controlled download limits: the server sets active series and chapters per device, pending chapters per series, and device queue size. Clients default to unlimited only when the server provides no limits and cannot exceed the server's limits.
-- [Feature] Force resync from the server: an administrator can ask all devices on an account to resync; each device reapplies keep rules, sends full state, and rebuilds download requests on its next sync.
-- [Improvement] Consistent progress on the Server page: active rows show **Downloading**, **Page X/Y**, and the percentage.
-- [Improvement] Failed or stuck downloads are listed in a collapsed dropdown with the count always visible and **Retry all** in the header.
-- [Feature] Automatic retry of failed device downloads after six hours while the app is active; **Retry all** remains available.
-- [Improvement] Server download rows show the source name and downloaded chapter count.
-- [Feature] Archive-aware downloads: archived chapters download directly without waiting behind source queue limits, and restored copies are cleaned up after device confirmation.
-- [Improvement] Archive outages show a clear banner and wait instead of falling back to sources.
-- [Improvement] Faster, steadier device downloads with improved transfer scheduling, queue refill, retry handling, and no scroll jump when starting a download.
-- [Change] Automatic library updates now default to every four hours.
-- [Improvement] Improved keep-rule backfill, cross-device rule sync, and recovery from stalled or failed downloads.
+Backlog review: all completed items are archived; #23 (self-hosted runner / GitHub Actions hardening) remains deferred/on hold by user per `HomeLab/docs/suwayomi-backlog.md`. No open in-scope backlog items.
 
+### New Features
+- **Separate download filters**: chapter and library filters now distinguish **Server / archive** downloads (**Downloaded** / **Not downloaded**) from **On device** downloads (**On device** / **Not on device**); the chapter on-device filter is saved per series on the device.
+- **Blocked sources troubleshooting**: expanding **Blocked sources** on the Downloads Server tab loads failing chapter, stage, error, root cause and failure count, with **Clear park & retry** and **Skip chapter & retry** buttons and a diagnostics dialog with the top stack frames.
+- **Server-controlled device limits**: the server sets active series and chapters per device, pending chapters per series, and device queue size; clients default to unlimited only when the server provides no limits and cannot exceed the server's limits.
+- **Force resync**: an administrator can ask all devices on an account to resync; each device reapplies keep rules, sends full state, and rebuilds download requests on its next sync.
+- **Keep-on-Device full request**: setting a keep rule queues every needed chapter to the server in one batch, with no client-side per-series or rolling queue cap; the server decides pacing and source priority.
+- **Archive-aware downloads**: archived chapters download directly without waiting behind source queue limits, restored copies are cleaned up after device confirmation, and archive outages show a clear banner and wait instead of falling back to sources.
+- **Automatic device-download retry**: failed device chapters retry automatically after six hours while the app is active; **Retry all** remains available.
+- **Upstream Tsumiru 1.8.1**: chapter filters are saved per series; notifications can be muted for one series; chapters from Local sources copy straight to the device without a server download; series with missing chapters can be migrated; library search checks authors and tags first; owned series open from suggestions with full-width failed covers; failed device chapters can be retried individually or all at once; Simple Login signs back in automatically; keep passed long-strip pages in memory and stop long-strip taps from turning the page while moving; hide the empty Default tab and fix adding from History.
+
+### Improvements
+- **Blocked sources dropdown**: blocked sources on the Downloads Server tab appear in a collapsed dropdown with the count always visible and the source name, reason, and paused-until details inside.
+- **Server downloads layout and progress**: active rows show source name, downloaded chapter count, downloaded/total chapters with percent, and **Downloading** / **Page X/Y** / **Z%**; compact toggle/search sizing and no reserved empty hover actions keep status text readable on tablets; failed or stuck downloads stay in a collapsed dropdown with **Retry all** in the header.
+- **Faster, steadier device downloads**: interleaved scheduling (4 series × 2 chapters), automatic queue refill when a series drains, improved transfer scheduling and retry handling, and no scroll jump when starting a download.
+- **Keep-rule backfill and sync**: bounded rotation/backfill budget, keep-rule catch-up refill when the device queue drains, and improved cross-device rule sync and recovery from stalled or failed downloads.
+- **Offline storage switch recovery**: recover offline storage after SD-card location switches and guard background replay during storage swaps.
+- **Automatic library updates** now default to every four hours.
+- **Both build variants** (same-ID and side-by-side) use the **Tsumiru Mod** label.
+
+### Bug Fixes
+- **Active On Device stale rows**: shows only chapters with live progress; stale pending rows from an interrupted run return to the queue when the download service stops, and a busy download lock during final replay is retried instead of leaving rows stuck.
+- **Page `?/?` on Server tab**: downloading rows refresh when the chapter page count becomes known instead of staying at `Page ?/?`.
+- **Blocked sources disappearing**: transient summary-query failures no longer disable the richer `parkedSources` query for the session; only a server that rejects `parkedSources` falls back.
+- **Stale `Downloading` rows**: full queue snapshots replace the local map and same-position progress updates promote queued chapters to downloading.
+- **Download callback lifecycle**: download callbacks no longer keep disposed providers after navigation.
+- Version bumped to `1.8.1-mod.5.5+6015`.
 ## 1.8.0-mod.4.3 - 2026-12-31
 
 - [Feature] Added **Active Server** and **Active On Device** tabs to Downloads, showing only chapters currently downloading with progress.
