@@ -12,6 +12,7 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/tri_state_filter_tile.dart';
+import '../../../../offline/data/offline_repository.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/scanlator_dedup.dart';
 import 'scanlator_preference_dialog.dart';
@@ -30,6 +31,7 @@ class MangaChapterFilter extends ConsumerWidget {
     final showAll = ref.watch(
       mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
     );
+    final offlineEnabled = ref.watch(offlineEnabledProvider);
     ValueChanged<bool?> onChanged(MangaChapterFilterKind kind) =>
         (bool? value) {
           if (value ==
@@ -76,7 +78,7 @@ class MangaChapterFilter extends ConsumerWidget {
           excludedLabel: context.l10n.filterOptionNotBookmarked,
         ),
         TriStateFilterTile(
-          header: context.l10n.filterHeaderDownloadStatus,
+          header: context.l10n.filterHeaderServerDownload,
           provider: mangaChapterFilterPreferenceProvider(
             mangaId: mangaId,
             kind: MangaChapterFilterKind.downloaded,
@@ -85,6 +87,16 @@ class MangaChapterFilter extends ConsumerWidget {
           includedLabel: context.l10n.filterOptionDownloaded,
           excludedLabel: context.l10n.filterOptionNotDownloaded,
         ),
+        if (offlineEnabled)
+          TriStateFilterTile(
+            header: context.l10n.filterHeaderOnDevice,
+            provider: mangaChapterFilterOnDeviceProvider(mangaId: mangaId),
+            onChanged: (value) => ref
+                .read(mangaChapterFilterOnDeviceProvider(mangaId: mangaId).notifier)
+                .update(value),
+            includedLabel: context.l10n.filterOptionOnDevice,
+            excludedLabel: context.l10n.filterOptionNotOnDevice,
+          ),
         // Unknown-inclusive: a series with one named group plus blanks still
         // needs the section, since Unknown must be rankable too.
         if (scanlatorList.length > 1) ...[

@@ -4,6 +4,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 
 ## Unreleased (branch test build; no formal release during freeze)
 
+- [Feature] Separate chapter and library filter axes for **Server / archive** downloads (`Downloaded` / `Not downloaded`) and **On device** downloads (`On device` / `Not on device`). The chapter filter's on-device choice is stored per series on the device, so you can show only chapters still missing from the device before marking them to download.
 - [Feature] Updated to upstream Tsumiru 1.8.1: chapter filters are saved per series, notifications can be muted for one series, chapters from Local sources copy straight to the device, failed device chapters can be retried individually or all at once, Simple Login signs back in automatically, and library search covers authors and tags.
 - [Improvement] **Blocked sources** on the Downloads Server tab now appear in a collapsed dropdown with the blocked-source count always visible and the source name, reason, and paused-until details inside.
 - [Bug] **Active On Device** now shows only chapters with live progress. Stale pending rows from an interrupted run are returned to the queue when the download service stops, and a busy download lock during the final replay is retried instead of leaving rows stuck.

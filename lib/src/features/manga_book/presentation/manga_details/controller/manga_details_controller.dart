@@ -13,13 +13,14 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../features/offline/data/offline_database.dart';
 import '../../../../../features/offline/data/offline_download_providers.dart';
 import '../../../../../features/offline/data/offline_read_fallback.dart';
 import '../../../../../features/offline/data/offline_repository.dart';
-import '../../../../../features/offline/data/offline_types.dart';
 import '../../../../../features/offline/data/server_reachability.dart';
 import '../../../../../features/offline/data/webui_chapter_sort_meta.dart';
 import '../../../../../features/settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
@@ -672,19 +673,26 @@ bool? mangaChapterFilterPreference(
 }
 
 @riverpod
-int mangaChapterFilterCount(Ref ref, {required int mangaId}) =>
-    MangaChapterFilterKind.values
-        .where(
-          (kind) =>
-              ref.watch(
-                mangaChapterFilterPreferenceProvider(
-                  mangaId: mangaId,
-                  kind: kind,
-                ),
-              ) !=
-              null,
-        )
-        .length;
+int mangaChapterFilterCount(Ref ref, {required int mangaId}) {
+  var count =
+      MangaChapterFilterKind.values
+          .where(
+            (kind) =>
+                ref.watch(
+                  mangaChapterFilterPreferenceProvider(
+                    mangaId: mangaId,
+                    kind: kind,
+                  ),
+                ) !=
+                null,
+          )
+          .length;
+  if (ref.watch(offlineEnabledProvider) &&
+      ref.watch(mangaChapterFilterOnDeviceProvider(mangaId: mangaId)) != null) {
+    count++;
+  }
+  return count;
+}
 
 @riverpod
 class MangaChapterFilterMenu extends _$MangaChapterFilterMenu {
@@ -724,6 +732,9 @@ class MangaChapterFilterMenu extends _$MangaChapterFilterMenu {
   Future<AsyncValue<void>> reset() async {
     final link = ref.keepAlive();
     try {
+      await ref
+          .read(mangaChapterFilterOnDeviceProvider(mangaId: mangaId).notifier)
+          .update(null);
       final repo = ref.read(mangaBookRepositoryProvider);
       final queue = ref.read(mangaWriteQueueProvider(mangaId: mangaId));
       final filters = [
@@ -939,6 +950,21 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   final filterScanlators = preferredScanlators.isNotEmpty && !showAllVersions;
   final offline =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
+  final offlineEnabled = ref.watch(offlineEnabledProvider);
+  final chapterFilterOnDevice =
+      offlineEnabled
+          ? ref.watch(mangaChapterFilterOnDeviceProvider(mangaId: mangaId))
+          : null;
+  final onDeviceDownloadedIds =
+      offlineEnabled
+          ? {
+            for (final chapter
+                in ref.watch(offlineChaptersForMangaProvider(mangaId)).value ??
+                    const <OfflineChapter>[])
+              if (chapter.deviceState == OfflineDeviceState.downloaded)
+                chapter.id,
+          }
+          : const <int>{};
 
   bool applyChapterFilter(ChapterDto chapter) {
     if (chapter.id == keepChapterId) return true;
@@ -955,6 +981,13 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
 
     if (chapterFilterBookmark != null &&
         (chapterFilterBookmark ^ (chapter.user.isBookmarked.ifNull()))) {
+      return false;
+    }
+
+    if (!matchesChapterOnDeviceFilter(
+      filter: chapterFilterOnDevice,
+      downloadedOnDevice: onDeviceDownloadedIds.contains(chapter.id),
+    )) {
       return false;
     }
 
@@ -1209,6 +1242,34 @@ class MangaChapterFilterBookmarked extends _$MangaChapterFilterBookmarked
   @override
   bool? build() => initialize(DBKeys.chapterFilterBookmarked);
 }
+
+/// Device-local per-series filter: true = downloaded on device only, false = not on device.
+@riverpod
+class MangaChapterFilterOnDevice extends _$MangaChapterFilterOnDevice {
+  String get _prefKey => 'manga_chapter_filter_on_device_$mangaId';
+
+  @override
+  bool? build({required int mangaId}) {
+    if (!ref.watch(offlineEnabledProvider)) return null;
+    return ref.watch(sharedPreferencesProvider).getBool(_prefKey);
+  }
+
+  Future<void> update(bool? value) async {
+    state = value;
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (value == null) {
+      await prefs.remove(_prefKey);
+    } else {
+      await prefs.setBool(_prefKey, value);
+    }
+  }
+}
+
+/// Shared predicate for the on-device chapter filter (null = no filtering).
+bool matchesChapterOnDeviceFilter({
+  required bool? filter,
+  required bool downloadedOnDevice,
+}) => filter == null || !(filter ^ downloadedOnDevice);
 
 @riverpod
 class MangaCategoryList extends _$MangaCategoryList {

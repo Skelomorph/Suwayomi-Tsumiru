@@ -1841,9 +1841,21 @@
   "@filterStateExcluded": {
     "description": "Generic tri-state filter chip to hide entries that match"
   },
-  "filterHeaderDownloadStatus": "Download status",
+  "filterHeaderDownloadStatus": "Server / archive",
   "@filterHeaderDownloadStatus": {
     "description": "Section label for the downloaded filter chip row"
+  },
+  "filterHeaderServerDownload": "Server / archive",
+  "@filterHeaderServerDownload": {
+    "description": "Section label separating server/archive downloads from on-device downloads"
+  },
+  "filterHeaderOnDevice": "On device",
+  "@filterHeaderOnDevice": {
+    "description": "Section label for the downloaded-on-this-device filter chip row"
+  },
+  "filterOptionNotOnDevice": "Not on device",
+  "@filterOptionNotOnDevice": {
+    "description": "Device download filter chip: only entries not kept on this device"
   },
   "filterOptionDownloaded": "Downloaded",
   "@filterOptionDownloaded": {

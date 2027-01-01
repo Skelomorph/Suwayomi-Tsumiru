@@ -199,19 +199,21 @@ class LibraryFilterSegments extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         LibraryTriStateSegment(
-          heading: context.l10n.filterShortDownloaded,
+          heading: context.l10n.filterHeaderServerDownload,
           provider: activeLibraryOptionsProvider.select((v) => v.downloaded),
           onChanged: ref.read(activeLibraryOptionsProvider.notifier).downloaded,
+          includedLabel: context.l10n.filterOptionDownloaded,
+          excludedLabel: context.l10n.filterOptionNotDownloaded,
         ),
         if (ref.watch(offlineEnabledProvider))
           LibraryTriStateSegment(
-            heading: context.l10n.filterHeaderStorage,
+            heading: context.l10n.filterHeaderOnDevice,
             provider: libraryMangaFilterOfflineProvider,
             onChanged: ref
                 .read(libraryMangaFilterOfflineProvider.notifier)
                 .update,
             includedLabel: context.l10n.filterOptionOnDevice,
-            excludedLabel: context.l10n.filterOptionRemote,
+            excludedLabel: context.l10n.filterOptionNotOnDevice,
           ),
         LibraryTriStateSegment(
           heading: context.l10n.filterHeaderReadStatus,
