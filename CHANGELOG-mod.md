@@ -4,33 +4,24 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 
 ## 1.8.1-mod.5.5 - 2027-01-01
 
-Backlog review: all completed items are archived; #23 (self-hosted runner / GitHub Actions hardening) remains deferred/on hold by user per `HomeLab/docs/suwayomi-backlog.md`. No open in-scope backlog items.
-
 ### New Features
-- **Separate download filters**: chapter and library filters now distinguish **Server / archive** downloads (**Downloaded** / **Not downloaded**) from **On device** downloads (**On device** / **Not on device**); the chapter on-device filter is saved per series on the device.
-- **Blocked sources troubleshooting**: expanding **Blocked sources** on the Downloads Server tab loads failing chapter, stage, error, root cause and failure count, with **Clear park & retry** and **Skip chapter & retry** buttons and a diagnostics dialog with the top stack frames.
-- **Server-controlled device limits**: the server sets active series and chapters per device, pending chapters per series, and device queue size; clients default to unlimited only when the server provides no limits and cannot exceed the server's limits.
-- **Force resync**: an administrator can ask all devices on an account to resync; each device reapplies keep rules, sends full state, and rebuilds download requests on its next sync.
-- **Keep-on-Device full request**: setting a keep rule queues every needed chapter to the server in one batch, with no client-side per-series or rolling queue cap; the server decides pacing and source priority.
-- **Archive-aware downloads**: archived chapters download directly without waiting behind source queue limits, restored copies are cleaned up after device confirmation, and archive outages show a clear banner and wait instead of falling back to sources.
-- **Automatic device-download retry**: failed device chapters retry automatically after six hours while the app is active; **Retry all** remains available.
-- **Upstream Tsumiru 1.8.1**: chapter filters are saved per series; notifications can be muted for one series; chapters from Local sources copy straight to the device without a server download; series with missing chapters can be migrated; library search checks authors and tags first; owned series open from suggestions with full-width failed covers; failed device chapters can be retried individually or all at once; Simple Login signs back in automatically; keep passed long-strip pages in memory and stop long-strip taps from turning the page while moving; hide the empty Default tab and fix adding from History.
+- **Separate download filters**: chapter and library filters distinguish **Server / archive** (**Downloaded** / **Not downloaded**) from **On device** (**On device** / **Not on device**); the chapter on-device filter is saved per series.
+- **Blocked sources troubleshooting**: expanding **Blocked sources** on the Downloads Server tab shows failing chapter, stage, error, root cause and failure count, with **Clear park & retry** and **Skip chapter & retry** buttons plus a stack dialog.
+- **Server-controlled limits and resync**: server settings control device concurrency, pending chapters per series and queue size; admins can force all devices to reapply keep rules and rebuild their queue. Keep-on-Device sends the full request in one batch and the server decides pacing and priority.
+- **Archive-aware downloads**: archived chapters download directly without waiting behind source queue limits, restored copies are cleaned up after device confirmation, and archive outages wait with a clear banner.
+- **Device download scheduling and retry**: interleaved scheduling, automatic queue refill, and six-hour automatic retry of failed device chapters; **Retry all** remains available.
+- **Upstream Tsumiru 1.8.1**: chapter filters saved per series, mute notifications for one series, Local source chapters copy straight to device, migrate series with missing chapters, author/tag-first library search, owned series from suggestions, Simple Login auto sign-in, long-strip reading fixes, hide empty Default tab, History add fix, and retry failed device chapters individually or all at once.
 
 ### Improvements
-- **Blocked sources dropdown**: blocked sources on the Downloads Server tab appear in a collapsed dropdown with the count always visible and the source name, reason, and paused-until details inside.
-- **Server downloads layout and progress**: active rows show source name, downloaded chapter count, downloaded/total chapters with percent, and **Downloading** / **Page X/Y** / **Z%**; compact toggle/search sizing and no reserved empty hover actions keep status text readable on tablets; failed or stuck downloads stay in a collapsed dropdown with **Retry all** in the header.
-- **Faster, steadier device downloads**: interleaved scheduling (4 series × 2 chapters), automatic queue refill when a series drains, improved transfer scheduling and retry handling, and no scroll jump when starting a download.
-- **Keep-rule backfill and sync**: bounded rotation/backfill budget, keep-rule catch-up refill when the device queue drains, and improved cross-device rule sync and recovery from stalled or failed downloads.
-- **Offline storage switch recovery**: recover offline storage after SD-card location switches and guard background replay during storage swaps.
-- **Automatic library updates** now default to every four hours.
-- **Both build variants** (same-ID and side-by-side) use the **Tsumiru Mod** label.
+- **Downloads Server tab**: blocked sources collapsed with count/source/reason/paused-until; active rows show source, downloaded count and **Downloading** / **Page X/Y** / **Z%**; failed or stuck rows collapsed with **Retry all**; compact toolbar/search sizing and tablet-safe status layout.
+- **Device downloads and rules**: keep-rule backfill rotation/refill, cross-device rule sync recovery, SD-card/offline storage switch recovery, no scroll jump on download start; both same-ID and side-by-side builds are labeled **Tsumiru Mod**.
+- Automatic library updates now default to every four hours.
 
 ### Bug Fixes
-- **Active On Device stale rows**: shows only chapters with live progress; stale pending rows from an interrupted run return to the queue when the download service stops, and a busy download lock during final replay is retried instead of leaving rows stuck.
-- **Page `?/?` on Server tab**: downloading rows refresh when the chapter page count becomes known instead of staying at `Page ?/?`.
-- **Blocked sources disappearing**: transient summary-query failures no longer disable the richer `parkedSources` query for the session; only a server that rejects `parkedSources` falls back.
-- **Stale `Downloading` rows**: full queue snapshots replace the local map and same-position progress updates promote queued chapters to downloading.
-- **Download callback lifecycle**: download callbacks no longer keep disposed providers after navigation.
+- Fixed **Page `?/?`** on Server tab rows when the page count becomes known.
+- Fixed **Blocked sources** disappearing for the session after a transient summary failure.
+- Fixed stale **Downloading** rows after missed queue updates.
+- Fixed **Active On Device** stale rows, busy download-lock replay and disposed download callbacks.
 - Version bumped to `1.8.1-mod.5.5+6015`.
 ## 1.8.0-mod.4.3 - 2026-12-31
 
