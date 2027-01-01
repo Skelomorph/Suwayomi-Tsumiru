@@ -86,7 +86,8 @@ class DownloadsMap extends _$DownloadsMap {
           final previous = currState[chapterId];
           if (previous == null ||
               previous.position != element.download.position ||
-              previous.state != element.download.state) {
+              previous.state != element.download.state ||
+              previous.chapter.pageCount != element.download.chapter.pageCount) {
             structural = true;
             currState[chapterId] = element.download;
           }

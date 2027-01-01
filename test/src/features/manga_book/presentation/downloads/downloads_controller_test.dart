@@ -74,13 +74,14 @@ Map<String, dynamic> _queueItem({
   int tries = 0,
   int mangaId = 1,
   double progress = 0.0,
+  int pageCount = 0,
 }) => {
   'chapter': {
     'id': chapterId,
     'name': 'Ch. $chapterId',
     'sourceOrder': position,
     'user': {'isDownloaded': false, '__typename': 'ChapterUserType'},
-    'pageCount': 0,
+    'pageCount': pageCount,
     '__typename': 'ChapterType',
   },
   'manga': {
@@ -240,6 +241,53 @@ void main() {
         DownloadState.DOWNLOADING,
       );
       expect(container.read(downloadsProgressProvider)[10], 0.25);
+    });
+
+    test('a progress update that learns pageCount refreshes the queue row', () async {
+      final unknown = _queueItem(
+        chapterId: 10,
+        position: 0,
+        state: 'DOWNLOADING',
+        pageCount: 0,
+      );
+      final repo = _FakeRepo.scripted([
+        () async => _status('STARTED', [unknown]),
+      ]);
+      final feed = StreamController<DownloadUpdatesDto?>();
+      addTearDown(feed.close);
+      final container = ProviderContainer(
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(repo),
+          downloadUpdatesProvider.overrideWith((ref) => feed.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadsChapterIdsProvider, (_, _) {});
+      await container.read(downloadStatusProvider.future);
+      expect(container.read(downloadsMapProvider)[10]!.chapter.pageCount, 0);
+
+      feed.add(
+        _feedMessage(
+          updates: [
+            {
+              'type': 'PROGRESS',
+              'download': {
+                ...unknown,
+                'progress': 0.5,
+                'chapter': {
+                  ...(unknown['chapter'] as Map<String, dynamic>),
+                  'pageCount': 42,
+                },
+              },
+              '__typename': 'DownloadUpdate',
+            },
+          ],
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(container.read(downloadsMapProvider)[10]!.chapter.pageCount, 42);
+      expect(container.read(downloadsProgressProvider)[10], 0.5);
     });
 
     test('an initial snapshot drops stale Downloading rows', () async {
