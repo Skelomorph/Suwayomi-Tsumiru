@@ -59,14 +59,19 @@ class DownloadsMap extends _$DownloadsMap {
   void updateDownloadStatus(Fragment$DownloadUpdatesDto? downloadStatusDto) {
     if (downloadStatusDto == null) return;
     final progress = ref.read(downloadsProgressProvider.notifier);
-    final currState = {...?stateOrNull};
+    final initial = downloadStatusDto.initial;
+    // A full snapshot replaces the map: entries absent from it (for example a
+    // chapter that finished while a delta was missed) must not linger as stale
+    // Downloading rows in the Server tab.
+    final currState = initial != null
+        ? <int, DownloadDto>{
+            for (final element in initial) element.chapter.id: element,
+          }
+        : {...?stateOrNull};
     // Only structural queue changes supersede a re-read; percentage ticks must not starve it.
-    var structural = downloadStatusDto.initial?.isNotEmpty ?? false;
-    if (downloadStatusDto.initial != null) {
-      progress.resetFromQueue(downloadStatusDto.initial!);
-      for (final element in downloadStatusDto.initial!) {
-        currState[element.chapter.id] = element;
-      }
+    var structural = initial != null;
+    if (initial != null) {
+      progress.resetFromQueue(initial);
     }
     for (final element in downloadStatusDto.updates) {
       final chapterId = element.download.chapter.id;
@@ -80,7 +85,8 @@ class DownloadsMap extends _$DownloadsMap {
         case DownloadUpdateType.PROGRESS:
           final previous = currState[chapterId];
           if (previous == null ||
-              previous.position != element.download.position) {
+              previous.position != element.download.position ||
+              previous.state != element.download.state) {
             structural = true;
             currState[chapterId] = element.download;
           }

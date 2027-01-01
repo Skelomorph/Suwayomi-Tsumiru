@@ -196,6 +196,90 @@ void main() {
       );
       expect(container.read(downloadsProgressProvider)[10], 0.5);
     });
+
+    test('a same-position progress update promotes a queued chapter to downloading', () async {
+      final queued = _queueItem(chapterId: 10, position: 0, state: 'QUEUED');
+      final repo = _FakeRepo.scripted([
+        () async => _status('STARTED', [queued]),
+      ]);
+      final feed = StreamController<DownloadUpdatesDto?>();
+      addTearDown(feed.close);
+      final container = ProviderContainer(
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(repo),
+          downloadUpdatesProvider.overrideWith((ref) => feed.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadsChapterIdsProvider, (_, _) {});
+      await container.read(downloadStatusProvider.future);
+      expect(
+        container.read(downloadsMapProvider)[10]!.state,
+        DownloadState.QUEUED,
+      );
+
+      feed.add(
+        _feedMessage(
+          updates: [
+            {
+              'type': 'PROGRESS',
+              'download': {
+                ...queued,
+                'state': 'DOWNLOADING',
+                'progress': 0.25,
+              },
+              '__typename': 'DownloadUpdate',
+            },
+          ],
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        container.read(downloadsMapProvider)[10]!.state,
+        DownloadState.DOWNLOADING,
+      );
+      expect(container.read(downloadsProgressProvider)[10], 0.25);
+    });
+
+    test('an initial snapshot drops stale Downloading rows', () async {
+      final stale = _queueItem(
+        chapterId: 10,
+        position: 0,
+        state: 'DOWNLOADING',
+      );
+      final queued = _queueItem(chapterId: 11, position: 1, state: 'QUEUED');
+      final repo = _FakeRepo.scripted([
+        () async => _status('STARTED', [stale, queued]),
+      ]);
+      final feed = StreamController<DownloadUpdatesDto?>();
+      addTearDown(feed.close);
+      final container = ProviderContainer(
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(repo),
+          downloadUpdatesProvider.overrideWith((ref) => feed.stream),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadsChapterIdsProvider, (_, _) {});
+      await container.read(downloadStatusProvider.future);
+      expect(container.read(downloadsChapterIdsProvider), [10, 11]);
+
+      feed.add(
+        DownloadUpdatesDto.fromJson({
+          'state': 'STARTED',
+          'omittedUpdates': false,
+          'updates': const [],
+          'initial': [queued],
+          '__typename': 'DownloadUpdates',
+        }),
+      );
+      await pumpEventQueue();
+
+      expect(container.read(downloadsChapterIdsProvider), [11]);
+      expect(container.read(downloadsMapProvider).containsKey(10), isFalse);
+      expect(container.read(downloadsProgressProvider).containsKey(10), isFalse);
+    });
   });
 
   group('omitted updates', () {
