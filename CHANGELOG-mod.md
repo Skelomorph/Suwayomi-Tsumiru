@@ -2,8 +2,9 @@
 
 Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com/Skelomorph/Suwayomi-Server
 
-## Unreleased (branch test build; no formal release during freeze)
+## 1.8.1-mod.5.5 - 2027-01-01
 
+- [Release] Backlog review: no open in-scope items; HomeLab backlog item #23 (self-hosted runner / GitHub Actions hardening) remains deferred/on hold, and completed items are archived.
 - [Feature] Separate chapter and library filter axes for **Server / archive** downloads (`Downloaded` / `Not downloaded`) and **On device** downloads (`On device` / `Not on device`). The chapter filter's on-device choice is stored per series on the device, so you can show only chapters still missing from the device before marking them to download.
 - [Feature] Updated to upstream Tsumiru 1.8.1: chapter filters are saved per series, notifications can be muted for one series, chapters from Local sources copy straight to the device, failed device chapters can be retried individually or all at once, Simple Login signs back in automatically, and library search covers authors and tags.
 - [Improvement] **Blocked sources** on the Downloads Server tab now appear in a collapsed dropdown with the blocked-source count always visible and the source name, reason, and paused-until details inside.
@@ -12,7 +13,7 @@ Unofficial community mod. Pairs with **Suwayomi Server Mod**: https://github.com
 - [Bug] Server tab downloading rows no longer stay at `Page ?/?` when the page count becomes known after a chapter starts; progress updates refresh the queue row when page count changes.
 - [Bug] Blocked sources no longer disappear for the rest of a session after one transient summary-query failure; only a server that rejects the `parkedSources` field disables the richer summary query.
 - [Bug] The Downloads **Server** tab no longer keeps stale `Downloading` rows after missed queue updates: full queue snapshots replace the local map, and same-position progress updates now promote queued chapters to downloading.
-- [Compatibility] Pairs with Suwayomi Server Mod 3.3 (server-controlled limits, forced resync, and 400 ms per-source page pacing).
+- [Compatibility] Pairs with Suwayomi Server Mod 3.3 (`v1.0.0-mod.3.3`: server-controlled limits, forced resync, 400 ms per-source page pacing, Blocked sources troubleshooting, archive-aware downloads, and the archive series/chapter index).
 - [Feature] Keep-on-Device now sends the full request to the server: setting a keep rule queues every needed chapter in one batch, with no client-side per-series or rolling queue cap. The server decides pacing and source priority.
 - [Feature] Server-controlled download limits: the server sets active series and chapters per device, pending chapters per series, and device queue size. Clients default to unlimited only when the server provides no limits and cannot exceed the server's limits.
 - [Feature] Force resync from the server: an administrator can ask all devices on an account to resync; each device reapplies keep rules, sends full state, and rebuilds download requests on its next sync.

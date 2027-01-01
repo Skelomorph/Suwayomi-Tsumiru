@@ -38,9 +38,9 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 
 | Tracking | Value |
 | --- | --- |
-| Fork release | `v1.8.0-mod.4.3` (next batch unreleased) |
+| Fork release | `v1.8.1-mod.5.5` |
 | Upstream baseline | `Suwayomi/Suwayomi-Tsumiru` `main` @ `e07970e0` (2026-12-31, includes `v1.8.1`) |
-| Fork docs updated | 2026-12-31 |
+| Fork docs updated | 2027-01-01 |
 | Changelog | [CHANGELOG-mod.md](CHANGELOG-mod.md) |
 
 ### Features added by this mod
@@ -55,6 +55,8 @@ Inherited Tsumiru features include offline chapter downloads and reading, the we
 - **Server-controlled device limits**: server settings govern device download concurrency, pending chapters per series, and device queue size; clients cannot override them.
 - **Force resync**: server administrators can ask all devices on an account to reapply keep rules and rebuild their queue on the next sync.
 - **Archive-aware downloads**: archived chapters download directly without waiting in the source queue, restored copies are cleaned up after device confirmation, and archive outages show a clear banner.
+- **Blocked sources troubleshooting**: expanding **Blocked sources** on the Downloads Server tab shows failing chapter, stage, error, root cause and failure count, with **Clear park & retry** and **Skip chapter & retry** actions plus a stack dialog.
+- **Separate download filters**: chapter and library filters distinguish **Server / archive** (`Downloaded` / `Not downloaded`) from **On device** (`On device` / `Not on device`); the chapter on-device filter is saved per series on the device.
 - **Queue-friendly retries**: chapters waiting on the server queue stay queued/resumable, failed on-device chapters retry automatically after six hours, and **Retry all** remains available.
 - **Clearer Server downloads**: active rows show source name, downloaded chapter count, and a three-line status (**Downloading**, **Page X/Y**, **Z%**); **Active Server** and **Active On Device** tabs list current transfers; failed or stuck downloads are in a collapsed dropdown showing the count.
 - **Force clear download locks** (Settings -> Advanced) and **Local Backup & Restore** with WebDAV upload.
